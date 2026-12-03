@@ -46,9 +46,19 @@ public class HttpUCSEventSource implements UCSEventSource {
     }
 
     @Override
+    public java.util.Optional<UCSClient> fetchClient(String baseEntityId) {
+        UCSEventPage page = get(URI.create(baseUrl + "/rest/event/sync?baseEntityId="
+            + URLEncoder.encode(baseEntityId, StandardCharsets.UTF_8) + "&serverVersion=0&limit=1"));
+        return page.client(baseEntityId);
+    }
+
+    @Override
     public UCSEventPage fetch(String providerId, long serverVersion, int limit) {
-        URI uri = URI.create(baseUrl + "/rest/event/sync?providerId=" + URLEncoder.encode(providerId, StandardCharsets.UTF_8)
-            + "&serverVersion=" + serverVersion + "&limit=" + limit);
+        return get(URI.create(baseUrl + "/rest/event/sync?providerId=" + URLEncoder.encode(providerId, StandardCharsets.UTF_8)
+            + "&serverVersion=" + serverVersion + "&limit=" + limit));
+    }
+
+    private UCSEventPage get(URI uri) {
         HttpRequest request = HttpRequest.newBuilder(uri)
             .header("Authorization", authorization)
             .header("Accept", "application/json")

@@ -161,6 +161,7 @@ public class IngestionFlowService {
             result.setSuccess(false);
             result.setDurationMs(duration);
             result.setErrorMessage(e.getMessage());
+            result.setPermanentFailure(CHTIngestionFlowService.isPermanent(e)); // same rule as CHT (T3.6b)
             
             // Log error
             logger.error("Ingestion flow failed: transactionId={}, duration={}ms, error={}",

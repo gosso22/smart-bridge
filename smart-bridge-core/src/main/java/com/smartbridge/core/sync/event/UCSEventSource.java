@@ -11,4 +11,12 @@ public interface UCSEventSource {
      *                                 the caller must hold its cursor
      */
     UCSEventPage fetch(String providerId, long serverVersion, int limit);
+
+    /**
+     * One client by {@code baseEntityId}, for an event whose client was not on the page (spec §2.2:
+     * the sync by {@code baseEntityId} works across providers).
+     *
+     * @throws UCSUnavailableException when UCS cannot be read
+     */
+    java.util.Optional<com.smartbridge.core.model.ucs.UCSClient> fetchClient(String baseEntityId);
 }

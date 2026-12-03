@@ -313,6 +313,23 @@ class UCSToFHIRTransformerTest {
         assertNull(UCSToFHIRTransformer.parseBirthdate(""));
     }
 
+    @Test
+    void sb17_aShortOrBrokenBirthDateIsNoBirthDateNotAnException() {
+        for (String bad : new String[]{"199", "1990-1", "1990-05-1", "not-a-date-at-all"}) {
+            assertNull(UCSToFHIRTransformer.parseBirthdate(bad), bad);
+        }
+    }
+
+    @Test
+    void aClientWithoutALastNameBecomesAPatientWithGivenNamesOnly() throws Exception {
+        UCSClient client = createValidUCSClient();
+        client.setLastName(null);
+        client.setMiddleName("DemoMiddle");
+        org.hl7.fhir.r4.model.Patient p = (org.hl7.fhir.r4.model.Patient) transformer.transformUCSToFHIR(client).getResource();
+        assertFalse(p.getNameFirstRep().hasFamily());
+        assertEquals(2, p.getNameFirstRep().getGiven().size());
+    }
+
     // Helper method to create a valid OpenSRP-style UCS Client
     private UCSClient createValidUCSClient() {
         UCSClient client = new UCSClient();

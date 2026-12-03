@@ -111,9 +111,8 @@ public class UCSToFHIRTransformer implements TransformationService {
         if (ucsClient.getFirstName() == null || ucsClient.getFirstName().isEmpty()) {
             throw new TransformationException("First name is required");
         }
-        if (ucsClient.getLastName() == null || ucsClient.getLastName().isEmpty()) {
-            throw new TransformationException("Last name is required");
-        }
+        // A last name is optional: some real UCS clients have none (Kassim, 2026-12-03: accept for the
+        // demo; the production rule is parked in docs/specs/wp6-tasks.md). The Patient then has given names only.
         if (ucsClient.getGender() == null || ucsClient.getGender().isEmpty()) {
             throw new TransformationException("Gender is required");
         }
@@ -188,7 +187,10 @@ public class UCSToFHIRTransformer implements TransformationService {
             LocalDate birthDate = parseBirthdate(ucsClient.getBirthdate());
             if (birthDate != null) {
                 patientBuilder.withBirthDate(birthDate);
-                logger.debug("Mapped birth date: {}", birthDate);
+            } else {
+                // SB-17: bad input is "no birth date"; the value itself is never logged (SB-08)
+                logger.warn("Birth date could not be read; stored without one (baseEntityId={})",
+                    ucsClient.getBaseEntityId());
             }
         }
 
@@ -243,6 +245,9 @@ public class UCSToFHIRTransformer implements TransformationService {
         if (birthdateStr == null || birthdateStr.isEmpty()) {
             return null;
         }
+        if (birthdateStr.length() < 10) {
+            return null; // SB-17: substring(0, 10) used to throw on short input
+        }
         try {
             // Try plain date first (YYYY-MM-DD)
             if (birthdateStr.length() == 10) {
@@ -252,8 +257,6 @@ public class UCSToFHIRTransformer implements TransformationService {
             String datePart = birthdateStr.substring(0, 10);
             return LocalDate.parse(datePart, DateTimeFormatter.ISO_LOCAL_DATE);
         } catch (DateTimeParseException e) {
-            LoggerFactory.getLogger(UCSToFHIRTransformer.class)
-                .warn("Could not parse birthdate: {}", birthdateStr, e);
             return null;
         }
     }

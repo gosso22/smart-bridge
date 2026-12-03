@@ -3,7 +3,12 @@
   "title": "UCS Client Schema (OpenSRP)",
   "description": "JSON schema for validating OpenSRP Client data structure",
   "type": "object",
-  "required": ["baseEntityId", "firstName", "lastName", "gender", "identifiers"],
+  "required": [
+    "baseEntityId",
+    "firstName",
+    "gender",
+    "identifiers"
+  ],
   "properties": {
     "baseEntityId": {
       "type": "string",
@@ -11,7 +16,10 @@
       "description": "Base entity identifier (required)"
     },
     "type": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Entity type (e.g. Client)"
     },
     "identifiers": {
@@ -24,20 +32,31 @@
       "description": "Client's first name"
     },
     "middleName": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Client's middle name (optional)"
     },
     "lastName": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Client's last name"
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Client's last name (optional: some UCS clients have none; demo decision 2026-12-03, production rule parked)"
     },
     "birthdate": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Birth date as ISO datetime string (e.g. 1990-01-15T00:00:00.000+0300)"
     },
     "birthdateApprox": {
-      "type": ["boolean", "null"],
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Whether birth date is approximate"
     },
     "gender": {
@@ -46,57 +65,132 @@
       "description": "Gender (Male, Female, or single-letter M/F/O)"
     },
     "addresses": {
-      "type": ["array", "null"],
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "type": "object",
         "properties": {
-          "addressType": { "type": ["string", "null"] },
-          "country": { "type": ["string", "null"] },
-          "stateProvince": { "type": ["string", "null"] },
-          "cityVillage": { "type": ["string", "null"] },
-          "countyDistrict": { "type": ["string", "null"] },
-          "subDistrict": { "type": ["string", "null"] },
-          "town": { "type": ["string", "null"] },
-          "subTown": { "type": ["string", "null"] },
-          "addressFields": { "type": ["object", "null"] }
+          "addressType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stateProvince": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cityVillage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "countyDistrict": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subDistrict": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "town": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subTown": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addressFields": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
         }
       },
       "description": "Client addresses"
     },
     "attributes": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "Map of attribute type to value (e.g. national_id, phone_number)"
     },
     "relationships": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "Map of relationship type to list of related entity IDs"
     },
     "clientType": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Client type (e.g. ec_family, ec_family_member)"
     },
     "teamId": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Team identifier"
     },
     "locationId": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Location identifier"
     },
     "serverVersion": {
-      "type": ["number", "null"],
+      "type": [
+        "number",
+        "null"
+      ],
       "description": "Server version for incremental sync"
     },
     "dateCreated": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Creation timestamp"
     },
     "dateEdited": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Last edit timestamp"
     },
     "voided": {
-      "type": ["boolean", "null"],
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Whether the client record has been voided"
     }
   }

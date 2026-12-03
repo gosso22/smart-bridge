@@ -82,19 +82,17 @@ class UCSClientValidatorPropertyTest {
     }
 
     /**
-     * Property: UCS Clients missing lastName should always fail validation.
+     * Property: a UCS client without a last name is accepted (some real clients have none; WP6 T6.4).
      */
     @Property(tries = 20)
-    void missingLastNameAlwaysFailsValidation(
+    void missingLastNameIsAccepted(
             @ForAll("validUCSClient") UCSClient client) {
 
         client.setLastName(null);
 
         UCSClientValidator.ValidationResult result = validator.validate(client);
 
-        assertFalse(result.isValid(),
-            "UCS Client without lastName should fail validation");
-        assertNotNull(result.getErrorMessage());
+        assertTrue(result.isValid(), "UCS Client without lastName is accepted: " + result.getErrorMessage());
     }
 
     /**

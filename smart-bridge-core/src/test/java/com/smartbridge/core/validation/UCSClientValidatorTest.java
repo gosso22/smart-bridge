@@ -53,14 +53,13 @@ class UCSClientValidatorTest {
     }
 
     @Test
-    void testInvalidUCSClient_MissingLastName() {
+    void aClientWithoutALastNameIsAccepted() {
         UCSClient client = createValidClient();
         client.setLastName(null);
 
         UCSClientValidator.ValidationResult result = validator.validate(client);
 
-        assertFalse(result.isValid(), "UCS Client without lastName should fail validation");
-        assertNotNull(result.getErrorMessage());
+        assertTrue(result.isValid(), "UCS Client without lastName is accepted: " + result.getErrorMessage());
     }
 
     @Test
