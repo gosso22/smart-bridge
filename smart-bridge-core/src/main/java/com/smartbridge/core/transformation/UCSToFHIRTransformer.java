@@ -8,6 +8,8 @@ import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
 import com.smartbridge.core.model.ucs.UCSClient;
 import com.smartbridge.core.validation.FHIRValidator;
 import com.smartbridge.core.validation.UCSClientValidator;
+import com.smartbridge.core.identity.PhoneNumbers;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Resource;
 import org.slf4j.Logger;
@@ -34,6 +36,11 @@ public class UCSToFHIRTransformer implements TransformationService {
     private static final String NATIONAL_ID_SYSTEM = FHIRIdentifierSystems.NATIONAL_ID;
     private static final String BASE_ENTITY_ID_SYSTEM = FHIRIdentifierSystems.BASE_ENTITY_ID;
     private static final String SOURCE_SYSTEM = "UCS";
+
+    // Keys the UCS client uses for the cross-region link and phones (spec §6.1, §2.1).
+    static final String UCS_CHT_PATIENT_ID_KEY = "cht_patient_id";
+    static final String UCS_HEALTH_CARD_KEY = "health_card_number";
+    static final List<String> UCS_PHONE_KEYS = List.of("phone_number", "other_phone_number");
 
     private final UCSClientValidator ucsValidator;
     private final FHIRValidator fhirValidator;
@@ -65,6 +72,7 @@ public class UCSToFHIRTransformer implements TransformationService {
             mapDemographics(ucsClient, patientBuilder);
 
             Patient patient = patientBuilder.build();
+            mapPhones(ucsClient, patient);
 
             boolean fhirValid = validateFHIRResource(patient);
             if (!fhirValid) {
@@ -130,6 +138,32 @@ public class UCSToFHIRTransformer implements TransformationService {
         if (nationalId != null && !nationalId.isEmpty()) {
             patientBuilder.withIdentifier(NATIONAL_ID_SYSTEM, nationalId);
             logger.debug("Mapped National ID: {}", nationalId);
+        }
+
+        // Cross-region link (spec §6.1 step 2): a client registered through "Search other
+        // regions" carries the CHT uuid and the health card number of the person found.
+        String chtPatientId = ucsClient.getIdentifierOrAttribute(UCS_CHT_PATIENT_ID_KEY);
+        if (chtPatientId != null) {
+            patientBuilder.withIdentifier(FHIRIdentifierSystems.CHT_UUID, chtPatientId);
+        }
+        String healthCard = ucsClient.getIdentifierOrAttribute(UCS_HEALTH_CARD_KEY);
+        if (healthCard != null) {
+            patientBuilder.withIdentifier(FHIRIdentifierSystems.HEALTH_CARD, healthCard);
+        }
+    }
+
+    private void mapPhones(UCSClient ucsClient, Patient patient) {
+        for (String key : UCS_PHONE_KEYS) {
+            String raw = ucsClient.getIdentifierOrAttribute(key);
+            PhoneNumbers.toE164(raw).ifPresent(e164 -> {
+                boolean already = patient.getTelecom().stream().anyMatch(t -> e164.equals(t.getValue()));
+                if (!already) {
+                    patient.addTelecom()
+                        .setSystem(ContactPoint.ContactPointSystem.PHONE)
+                        .setUse(ContactPoint.ContactPointUse.MOBILE)
+                        .setValue(e164);
+                }
+            });
         }
     }
 

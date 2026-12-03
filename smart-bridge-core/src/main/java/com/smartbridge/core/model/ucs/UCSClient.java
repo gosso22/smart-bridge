@@ -237,6 +237,20 @@ public class UCSClient {
         return null;
     }
 
+    /**
+     * A value stored either as an identifier or as an attribute. The visitor registration
+     * (WP5) may use either for {@code cht_patient_id} and {@code health_card_number}.
+     */
+    public String getIdentifierOrAttribute(String key) {
+        if (identifiers != null && identifiers.get(key) != null && !identifiers.get(key).isBlank()) {
+            return identifiers.get(key).trim();
+        }
+        if (attributes != null && attributes.get(key) != null && !attributes.get(key).isBlank()) {
+            return attributes.get(key).trim();
+        }
+        return null;
+    }
+
     public String getNationalId() {
         if (attributes != null && attributes.containsKey("national_id")) {
             return attributes.get("national_id");

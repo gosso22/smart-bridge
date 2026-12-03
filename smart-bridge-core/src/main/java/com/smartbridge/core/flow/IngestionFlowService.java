@@ -4,6 +4,8 @@ import ca.uhn.fhir.rest.api.MethodOutcome;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRClientService;
+import com.smartbridge.core.identity.PatientKeys;
+import com.smartbridge.core.identity.PatientUpserter;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.interfaces.TransformationService;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
@@ -15,6 +17,7 @@ import com.smartbridge.core.transformation.ConcurrentTransformationService;
 import com.smartbridge.core.validation.UCSClientValidator;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Resource;
 import org.slf4j.Logger;
@@ -49,6 +52,7 @@ public class IngestionFlowService {
     private final FHIRClientService fhirClient;
     private final MessageProducerService messageProducer;
     private final AuditLogger auditLogger;
+    private final PatientUpserter patientUpserter;
     private final ObjectMapper objectMapper;
     private final ConcurrentTransformationService concurrentTransformationService;
     private final Executor transformationExecutor;
@@ -81,6 +85,7 @@ public class IngestionFlowService {
         this.ucsValidator = ucsValidator;
         this.transformer = transformer;
         this.resilientFHIRClient = resilientFHIRClient;
+        this.patientUpserter = new PatientUpserter(resilientFHIRClient);
         this.fhirClient = fhirClient;
         this.messageProducer = messageProducer;
         this.auditLogger = auditLogger;
@@ -286,28 +291,28 @@ public class IngestionFlowService {
             }
             
             Patient patient = (Patient) resource;
-            MethodOutcome outcome = resilientFHIRClient.createPatient(patient);
-            
-            String resourceId = outcome.getId() != null ? 
-                outcome.getId().getIdPart() : null;
-            
-            if (resourceId == null) {
-                throw new IngestionFlowException(
-                    "FHIR resource creation did not return resource ID",
-                    "FHIR_STORAGE_FAILED"
-                );
-            }
-            
+            Identifier key = PatientKeys.upsertKey(patient).orElseThrow(() -> new IngestionFlowException(
+                "Patient has no identity to upsert on (needs a baseEntityId or a CHT link)",
+                "MISSING_IDENTITY"));
+
+            PatientUpserter.Result upsert =
+                patientUpserter.upsert(key.getSystem(), key.getValue(), patient);
+            String resourceId = upsert.patientId();
+            String operation = switch (upsert.outcome()) {
+                case CREATED -> "CREATE";
+                case UPDATED -> "UPDATE";
+                case UNCHANGED -> "UNCHANGED";
+            };
+
             result.setFhirStorageCompleted(true);
-            logger.debug("FHIR resource stored successfully: resourceId={}", resourceId);
-            
-            // Log FHIR operation
+            logger.debug("FHIR Patient stored: resourceId={}, operation={}", resourceId, operation);
+
             auditLogger.logFHIROperation(
-                "CREATE", "Patient", resourceId,
+                operation, "Patient", resourceId,
                 fhirClient.getServerBaseUrl(),
-                true, "Patient resource created via ingestion flow"
+                true, "Patient " + operation.toLowerCase() + " via ingestion flow"
             );
-            
+
             return resourceId;
             
         } catch (Exception e) {
@@ -316,9 +321,9 @@ public class IngestionFlowService {
             
             // Log FHIR operation failure
             auditLogger.logFHIROperation(
-                "CREATE", "Patient", null,
+                "UPSERT", "Patient", null,
                 fhirClient.getServerBaseUrl(),
-                false, "Failed to create Patient: " + e.getMessage()
+                false, "Failed to store Patient: " + e.getMessage()
             );
             
             throw new IngestionFlowException(errorMsg, "FHIR_STORAGE_FAILED", e);

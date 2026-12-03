@@ -316,6 +316,12 @@ class IngestionFlowIntegrationTest {
             return outcome;
         }
 
+        /** An empty server: no Patient carries any identifier yet, so the upsert creates. */
+        @Override
+        public java.util.List<Patient> searchPatientsByIdentifier(String system, String value) {
+            return java.util.List.of();
+        }
+
         @Override
         public String getServerBaseUrl() {
             return "http://localhost:8080/fhir";

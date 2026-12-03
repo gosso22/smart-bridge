@@ -81,7 +81,7 @@ class IngestionFlowServiceTest {
 
         verify(ucsValidator).validate(ucsClient);
         verify(transformer).transformUCSToFHIR(ucsClient);
-        verify(resilientFHIRClient).createPatient(patient);
+        verify(resilientFHIRClient).createPatient(any(Patient.class));
     }
 
     @Test
@@ -246,6 +246,9 @@ class IngestionFlowServiceTest {
 
     private Patient createTestPatient() {
         Patient patient = new Patient();
+        patient.addIdentifier()
+            .setSystem(com.smartbridge.core.model.fhir.FHIRIdentifierSystems.BASE_ENTITY_ID)
+            .setValue("test-base-entity-123");
         patient.addIdentifier()
             .setSystem("http://moh.go.tz/identifier/opensrp-id")
             .setValue("test-opensrp-123");
