@@ -1,0 +1,265 @@
+{
+  "event": {
+    "type": "Event",
+    "dateCreated": "2026-12-02T14:41:04.856+03:00",
+    "serverVersion": 1683810634253,
+    "clientApplicationVersion": 63,
+    "clientDatabaseVersion": 50,
+    "identifiers": {},
+    "baseEntityId": "00000000-0000-4000-8000-000000000006",
+    "locationId": "00000000-0000-4000-8000-000000000002",
+    "eventDate": "2026-12-02T03:00:00.000+03:00",
+    "eventType": "Diabetes and Hypertension Screening",
+    "formSubmissionId": "00000000-0000-4000-8000-000000000015",
+    "providerId": "demo-providerid-40",
+    "duration": 0,
+    "obs": [
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "agree_with_screening_procedure",
+        "parentCode": "",
+        "values": [
+          "Yes"
+        ],
+        "set": [],
+        "formSubmissionField": "agree_with_screening_procedure",
+        "humanReadableValues": [
+          "Yes"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "diagnosed_diabetes",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "diagnosed_diabetes",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "screened_diabetes_12m",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "screened_diabetes_12m",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "diagnosed_hypertension",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "diagnosed_hypertension",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "screened_hypertension_last12m",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "screened_hypertension_last12m",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "routine_clinic_visits",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "routine_clinic_visits",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "age",
+        "parentCode": "",
+        "values": [
+          "46"
+        ],
+        "set": [],
+        "formSubmissionField": "age",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "family_history_diabetes",
+        "parentCode": "",
+        "values": [
+          "No"
+        ],
+        "set": [],
+        "formSubmissionField": "family_history_diabetes",
+        "humanReadableValues": [
+          "No"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "waist_circumference",
+        "parentCode": "",
+        "values": [
+          "85"
+        ],
+        "set": [],
+        "formSubmissionField": "waist_circumference",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "systolic_bp",
+        "parentCode": "",
+        "values": [
+          "122"
+        ],
+        "set": [],
+        "formSubmissionField": "systolic_bp",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "diastolic_bp",
+        "parentCode": "",
+        "values": [
+          "62"
+        ],
+        "set": [],
+        "formSubmissionField": "diastolic_bp",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "diabetes_risk_score_output",
+        "parentCode": "",
+        "values": [
+          "0.05203230682426518"
+        ],
+        "set": [],
+        "formSubmissionField": "diabetes_risk_score_output",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "save",
+        "parentCode": "",
+        "values": [
+          "true"
+        ],
+        "set": [],
+        "formSubmissionField": "save",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "start",
+        "fieldCode": "163137AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "parentCode": "",
+        "values": [
+          "2026-12-02 14:36:29"
+        ],
+        "set": [],
+        "formSubmissionField": "start",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "end",
+        "fieldCode": "163138AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "parentCode": "",
+        "values": [
+          "2026-12-02 14:37:14"
+        ],
+        "set": [],
+        "formSubmissionField": "end",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      }
+    ],
+    "entityType": "Diabetes and Hypertension Screening",
+    "version": 1796211435123,
+    "teamId": "00000000-0000-4000-8000-000000000004",
+    "team": "demo-team-41",
+    "_id": "00000000-0000-4000-8000-000000000016",
+    "_rev": "demo-_rev-42"
+  },
+  "client": {
+    "type": "Client",
+    "dateCreated": "2026-12-02T17:35:16.042+03:00",
+    "dateEdited": "2026-12-02T14:41:04.808+03:00",
+    "serverVersion": 1683808802664,
+    "clientApplicationVersion": 63,
+    "clientDatabaseVersion": 50,
+    "baseEntityId": "00000000-0000-4000-8000-000000000006",
+    "identifiers": {
+      "opensrp_id": "+255700000043"
+    },
+    "addresses": [],
+    "attributes": {
+      "id_avail": "chk_none",
+      "Community_Leader": "[\"chk_traditional\"]",
+      "Health_Insurance_Type": "demo-health_insurance_type-44"
+    },
+    "firstName": "DemoFirstName",
+    "middleName": "DemoMiddleName",
+    "birthdate": "1980-01-01T00:00:00.000Z",
+    "birthdateApprox": false,
+    "deathdateApprox": false,
+    "gender": "Male",
+    "relationships": {
+      "family": [
+        "00000000-0000-4000-8000-000000000001"
+      ]
+    },
+    "_id": "00000000-0000-4000-8000-000000000010",
+    "_rev": "demo-_rev-47"
+  }
+}

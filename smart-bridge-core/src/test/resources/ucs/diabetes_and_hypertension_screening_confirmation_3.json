@@ -1,0 +1,43 @@
+{
+  "event": {
+    "type": "Event",
+    "dateCreated": "2026-11-30T09:30:22.596+03:00",
+    "serverVersion": 1683810632681,
+    "clientApplicationVersion": 64,
+    "clientDatabaseVersion": 45,
+    "identifiers": {},
+    "baseEntityId": "00000000-0000-4000-8000-000000000009",
+    "locationId": "00000000-0000-4000-8000-000000000002",
+    "eventDate": "2026-11-11T18:05:57.693+03:00",
+    "eventType": "Diabetes and Hypertension Screening Confirmation",
+    "formSubmissionId": "00000000-0000-4000-8000-000000000010",
+    "providerId": "demo-providerid-7",
+    "duration": 0,
+    "obs": [
+      {
+        "fieldType": "formsubmissionField",
+        "fieldDataType": "text",
+        "fieldCode": "hypertension_result",
+        "values": [
+          "Positive"
+        ],
+        "set": [],
+        "formSubmissionField": "hypertension_result",
+        "humanReadableValues": [
+          "Positive"
+        ],
+        "saveObsAsArray": false
+      }
+    ],
+    "entityType": "ec_diabetes_hypertension_confirmation",
+    "details": {
+      "detailsUpdated": "true"
+    },
+    "version": 1794398757693,
+    "teamId": "00000000-0000-4000-8000-000000000004",
+    "team": "demo-team-8",
+    "_id": "00000000-0000-4000-8000-000000000011",
+    "_rev": "demo-_rev-9"
+  },
+  "client": null
+}

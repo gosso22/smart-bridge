@@ -1,0 +1,169 @@
+{
+  "event": {
+    "type": "Event",
+    "dateCreated": "2026-12-02T15:00:55.398+03:00",
+    "serverVersion": 1683810634382,
+    "clientApplicationVersion": 63,
+    "clientDatabaseVersion": 50,
+    "identifiers": {},
+    "baseEntityId": "00000000-0000-4000-8000-000000000011",
+    "locationId": "00000000-0000-4000-8000-000000000002",
+    "eventDate": "2026-12-06T03:00:00.000+03:00",
+    "eventType": "Diabetes and Hypertension Screening Followup",
+    "formSubmissionId": "00000000-0000-4000-8000-000000000022",
+    "providerId": "demo-providerid-75",
+    "duration": 0,
+    "obs": [
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "visit_hf",
+        "parentCode": "",
+        "values": [
+          "demo-visit_hf-76"
+        ],
+        "set": [],
+        "formSubmissionField": "visit_hf",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "text",
+        "fieldCode": "services_hf",
+        "parentCode": "",
+        "values": [
+          "demo-services_hf-77"
+        ],
+        "set": [],
+        "formSubmissionField": "services_hf",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "receive_diabetes_test",
+        "parentCode": "",
+        "values": [
+          "Yes"
+        ],
+        "set": [],
+        "formSubmissionField": "receive_diabetes_test",
+        "humanReadableValues": [
+          "Yes"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "diabetes_test_result",
+        "parentCode": "",
+        "values": [
+          "positive"
+        ],
+        "set": [],
+        "formSubmissionField": "diabetes_test_result",
+        "humanReadableValues": [
+          "positive"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "receive_hypertension_test",
+        "parentCode": "",
+        "values": [
+          "Yes"
+        ],
+        "set": [],
+        "formSubmissionField": "receive_hypertension_test",
+        "humanReadableValues": [
+          "Yes"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "select one",
+        "fieldCode": "hypertension_test_result",
+        "parentCode": "",
+        "values": [
+          "positive"
+        ],
+        "set": [],
+        "formSubmissionField": "hypertension_test_result",
+        "humanReadableValues": [
+          "positive"
+        ],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "start",
+        "fieldCode": "163137AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "parentCode": "",
+        "values": [
+          "2026-12-06 14:48:11"
+        ],
+        "set": [],
+        "formSubmissionField": "start",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      },
+      {
+        "fieldType": "concept",
+        "fieldDataType": "end",
+        "fieldCode": "163138AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "parentCode": "",
+        "values": [
+          "2026-12-06 14:48:25"
+        ],
+        "set": [],
+        "formSubmissionField": "end",
+        "humanReadableValues": [],
+        "saveObsAsArray": false
+      }
+    ],
+    "entityType": "ec_diabetes_hypertension_followup",
+    "version": 1796557705899,
+    "teamId": "00000000-0000-4000-8000-000000000004",
+    "team": "demo-team-78",
+    "_id": "00000000-0000-4000-8000-000000000023",
+    "_rev": "demo-_rev-79"
+  },
+  "client": {
+    "type": "Client",
+    "dateCreated": "2026-12-02T17:38:38.161+03:00",
+    "dateEdited": "2026-12-02T14:41:04.846+03:00",
+    "serverVersion": 1683808802668,
+    "clientApplicationVersion": 63,
+    "clientDatabaseVersion": 50,
+    "baseEntityId": "00000000-0000-4000-8000-000000000011",
+    "identifiers": {
+      "opensrp_id": "+255700000080"
+    },
+    "addresses": [],
+    "attributes": {
+      "id_avail": "chk_none",
+      "Community_Leader": "[\"chk_none\"]",
+      "Health_Insurance_Type": "demo-health_insurance_type-81"
+    },
+    "firstName": "DemoFirstName",
+    "middleName": "DemoMiddleName",
+    "lastName": "DemoLastName",
+    "birthdate": "1972-01-01T00:00:00.000Z",
+    "birthdateApprox": false,
+    "deathdateApprox": false,
+    "gender": "Male",
+    "relationships": {
+      "family": [
+        "00000000-0000-4000-8000-000000000001"
+      ]
+    },
+    "_id": "00000000-0000-4000-8000-000000000014",
+    "_rev": "demo-_rev-85"
+  }
+}
