@@ -55,3 +55,6 @@ kiro-specs
 
 # Runtime data
 **/data/server-version.txt
+
+# CHT sync cursor: runtime state, one per deployment
+**/data/cht-since-seq.txt

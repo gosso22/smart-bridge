@@ -434,8 +434,10 @@ public class CHTIngestionFlowService {
             chtTransformationErrorCounter.increment();
         }
 
-        // Queue for retry, unless repeating the same call cannot fix it (e.g. duplicate Patients)
-        if (NonRetryable.isMarked(e)) {
+        // Queue for retry, unless repeating the same call cannot fix it: a bad record
+        // (fails validation or mapping) or a NonRetryable error such as duplicate Patients.
+        result.setPermanentFailure(isPermanent(e));
+        if (result.isPermanentFailure()) {
             logger.warn("CHT ingestion not queued for retry because retrying cannot fix it: transactionId={}",
                 transactionId);
         } else {
@@ -443,6 +445,15 @@ public class CHTIngestionFlowService {
         }
 
         return result;
+    }
+
+    /** A failure that comes from the record itself, not from a server being down. */
+    static boolean isPermanent(Exception e) {
+        if (NonRetryable.isMarked(e) || e instanceof TransformationException) {
+            return true;
+        }
+        return e instanceof IngestionFlowException flow
+            && flow.getErrorCode() != null && flow.getErrorCode().endsWith("VALIDATION_FAILED");
     }
 
     private void queueForRetry(Object sourceObject, String transactionId, Exception error) {

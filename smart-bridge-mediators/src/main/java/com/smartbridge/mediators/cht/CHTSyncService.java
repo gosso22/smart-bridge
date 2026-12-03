@@ -27,8 +27,9 @@ import java.util.Set;
  *
  * Persists the opaque since_seq token between runs in the file named by
  * {@code smartbridge.cht.sync.since-seq-file} (default {@code data/cht-since-seq.txt}).
- * The token is saved only after every document of a batch was processed; if one fails, the
- * old token stays and the next run starts from it again (writes are idempotent upserts).
+ * The token is saved only after every document of a batch was processed. A bad document
+ * (fails validation or mapping) is logged and skipped; any other failure (a server down)
+ * keeps the old token, and the next run starts from it again (writes are idempotent upserts).
  * Routes documents by type: "person" contacts, "clinic"/"health_center"/"district_hospital" places,
  * and "data_record" reports. Also supports legacy "contact" + "contact_type" pattern.
  */
@@ -115,6 +116,7 @@ public class CHTSyncService {
     private void syncFromChanges(String fromSeq) {
         int totalSuccess = 0;
         int totalErrors = 0;
+        int totalSkipped = 0;
         String currentSeq = fromSeq;
         boolean hasMore = true;
 
@@ -149,7 +151,12 @@ public class CHTSyncService {
                     try {
                         routeDocument(doc, phoneResolver);
                         totalSuccess++;
+                    } catch (BadDocumentException e) {
+                        // The document itself is bad: skip it so it cannot block the cursor forever.
+                        logger.warn("Skipping a bad CHT document id={}: {}", doc.get("_id"), e.getMessage());
+                        totalSkipped++;
                     } catch (Exception e) {
+                        // Anything else (CHT or FHIR down, login refused) holds the cursor.
                         logger.error("Failed to process a CHT document in the changes batch", e);
                         totalErrors++;
                         batchErrors++;
@@ -176,8 +183,8 @@ public class CHTSyncService {
                 }
             }
 
-            logger.info("CHT changes sync complete: {} success, {} errors, lastSeq={}",
-                totalSuccess, totalErrors, currentSeq);
+            logger.info("CHT changes sync complete: {} success, {} skipped as bad, {} errors, lastSeq={}",
+                totalSuccess, totalSkipped, totalErrors, currentSeq);
 
         } catch (Exception e) {
             logger.error("CHT changes sync failed", e);
@@ -239,7 +246,7 @@ public class CHTSyncService {
             processPerson(doc, phoneResolver);
         } else if (PLACE_CONTACT_TYPES.contains(type)) {
             // Real CHT documents use type: "clinic"/"health_center"/"district_hospital" directly
-            CHTPlace place = objectMapper.convertValue(doc, CHTPlace.class);
+            CHTPlace place = convert(doc, CHTPlace.class);
             requireSuccess(ingestionFlowService.processPlaceIngestion(place));
         } else if ("contact".equals(type)) {
             // Legacy/configurable CHT uses type: "contact" + contact_type
@@ -247,13 +254,13 @@ public class CHTSyncService {
             if ("person".equals(contactType)) {
                 processPerson(doc, phoneResolver);
             } else if (contactType != null && PLACE_CONTACT_TYPES.contains(contactType)) {
-                CHTPlace place = objectMapper.convertValue(doc, CHTPlace.class);
+                CHTPlace place = convert(doc, CHTPlace.class);
                 requireSuccess(ingestionFlowService.processPlaceIngestion(place));
             } else {
                 logger.debug("Skipping contact with unknown contact_type: {}", contactType);
             }
         } else if ("data_record".equals(type)) {
-            CHTReport report = objectMapper.convertValue(doc, CHTReport.class);
+            CHTReport report = convert(doc, CHTReport.class);
             requireSuccess(ingestionFlowService.processReportIngestion(report));
         } else {
             logger.debug("Skipping document with unhandled type: {}", type);
@@ -261,7 +268,7 @@ public class CHTSyncService {
     }
 
     private void processPerson(Map<String, Object> doc, CHTHouseholdPhoneResolver phoneResolver) throws Exception {
-        CHTContact contact = objectMapper.convertValue(doc, CHTContact.class);
+        CHTContact contact = convert(doc, CHTContact.class);
         contact.setHouseholdPhone(phoneResolver.resolve(contact).orElse(null));
         requireSuccess(ingestionFlowService.processContactIngestion(contact));
     }
@@ -271,9 +278,28 @@ public class CHTSyncService {
      * failure here, so the cursor is not moved past a document that was not stored.
      */
     private static void requireSuccess(IngestionFlowService.IngestionFlowResult result) {
+        if (result != null && !result.isSuccess() && result.isPermanentFailure()) {
+            throw new BadDocumentException("CHT ingestion rejected the document: " + result.getErrorMessage());
+        }
         if (result == null || !result.isSuccess()) {
             throw new IllegalStateException("CHT ingestion failed: "
                 + (result == null ? "no result returned" : result.getErrorMessage()));
+        }
+    }
+
+    /** Reads a CouchDB document as a model; a document of the wrong shape is a bad document. */
+    private <T> T convert(Map<String, Object> doc, Class<T> type) {
+        try {
+            return objectMapper.convertValue(doc, type);
+        } catch (IllegalArgumentException e) {
+            throw new BadDocumentException("document does not match " + type.getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /** A document that can never be processed. It is skipped instead of holding the cursor. */
+    static class BadDocumentException extends RuntimeException {
+        BadDocumentException(String message) {
+            super(message);
         }
     }
 

@@ -552,6 +552,11 @@ public class IngestionFlowService {
         private boolean validationPassed;
         private boolean transformationCompleted;
         private boolean fhirStorageCompleted;
+        /** True when the record itself is bad (fails validation or mapping); trying again cannot fix it. */
+        private boolean permanentFailure;
+
+        public boolean isPermanentFailure() { return permanentFailure; }
+        public void setPermanentFailure(boolean permanentFailure) { this.permanentFailure = permanentFailure; }
 
         public IngestionFlowResult(String transactionId) {
             this.transactionId = transactionId;

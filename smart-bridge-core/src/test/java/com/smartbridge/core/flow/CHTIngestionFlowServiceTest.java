@@ -111,8 +111,9 @@ class CHTIngestionFlowServiceTest {
         IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
 
         assertFalse(result.isSuccess());
+        assertTrue(result.isPermanentFailure(), "bad data cannot be fixed by retrying");
         verify(patientUpserter, never()).upsert(any(), any(), any());
-        verify(messageProducer).sendToRetryQueue(any());
+        verify(messageProducer, never()).sendToRetryQueue(any());
     }
 
     @Test
@@ -148,8 +149,41 @@ class CHTIngestionFlowServiceTest {
         IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
 
         assertFalse(result.isSuccess());
+        assertTrue(result.isPermanentFailure());
         verify(patientUpserter, times(1)).upsert(any(), any(), any());
         verify(messageProducer, never()).sendToRetryQueue(any());
+    }
+
+    // ==================== Bad record vs outage ====================
+
+    @Test
+    void processContactIngestion_InvalidContact_IsPermanentAndNotQueued() {
+        CHTContact contact = createTestContact();
+        when(contactValidator.validate(contact))
+            .thenReturn(CHTContactValidator.ValidationResult.invalid("name is required"));
+
+        IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.isPermanentFailure());
+        verify(messageProducer, never()).sendToRetryQueue(any());
+    }
+
+    @Test
+    void processContactIngestion_FhirDown_IsNotPermanentAndIsQueued() throws Exception {
+        CHTContact contact = createTestContact();
+        when(contactValidator.validate(contact))
+            .thenReturn(CHTContactValidator.ValidationResult.valid());
+        when(personTransformer.transform(contact)).thenReturn(
+            FHIRResourceWrapper.forPatient(new Patient(), "CHT", "id-1"));
+        when(patientUpserter.upsert(any(), any(), any()))
+            .thenThrow(new RuntimeException("Connection refused"));
+
+        IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
+
+        assertFalse(result.isSuccess());
+        assertFalse(result.isPermanentFailure());
+        verify(messageProducer).sendToRetryQueue(any());
     }
 
     // ==================== Upsert (T3.1) ====================

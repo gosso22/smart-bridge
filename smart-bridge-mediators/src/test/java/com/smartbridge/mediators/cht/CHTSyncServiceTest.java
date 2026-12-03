@@ -421,6 +421,58 @@ class CHTSyncServiceTest {
     }
 
     @Test
+    void badDocument_IsSkipped_AndTheCursorMovesOn() throws Exception {
+        // A record that fails validation can never succeed, so it must not block the cursor forever.
+        syncService.saveSinceSeq("5-old");
+        IngestionFlowService.IngestionFlowResult bad = new IngestionFlowService.IngestionFlowResult("tx-bad");
+        bad.setSuccess(false);
+        bad.setPermanentFailure(true);
+        bad.setErrorMessage("CHT contact validation failed");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(createChangesResponse(
+            List.of(createPersonChange("ok-1"), createPersonChange("bad-1"), createPersonChange("ok-2")),
+            "50-new", 0));
+        when(ingestionFlowService.processContactIngestion(any()))
+            .thenReturn(createSuccessResult()).thenReturn(bad).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        verify(ingestionFlowService, times(3)).processContactIngestion(any());
+        assertEquals("50-new", syncService.loadSinceSeq());
+    }
+
+    @Test
+    void badDocument_WrongShape_IsSkipped_AndTheCursorMovesOn() throws Exception {
+        syncService.saveSinceSeq("5-old");
+        Map<String, Object> broken = new java.util.HashMap<>(Map.of("_id", "broken-1", "type", "person"));
+        broken.put("parent", "not-an-object");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(
+            createChangesResponse(List.of(docChange(broken)), "50-new", 0));
+
+        syncService.incrementalSync();
+
+        verifyNoInteractions(ingestionFlowService);
+        assertEquals("50-new", syncService.loadSinceSeq());
+    }
+
+    @Test
+    void outage_NotPermanent_HoldsTheCursor_EvenWithBadDocumentsInTheBatch() throws Exception {
+        syncService.saveSinceSeq("5-old");
+        IngestionFlowService.IngestionFlowResult bad = new IngestionFlowService.IngestionFlowResult("tx-bad");
+        bad.setSuccess(false);
+        bad.setPermanentFailure(true);
+        IngestionFlowService.IngestionFlowResult down = new IngestionFlowService.IngestionFlowResult("tx-down");
+        down.setSuccess(false);
+        down.setErrorMessage("FHIR server unavailable");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(createChangesResponse(
+            List.of(createPersonChange("bad-1"), createPersonChange("c2")), "50-new", 0));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(bad).thenReturn(down);
+
+        syncService.incrementalSync();
+
+        assertEquals("5-old", syncService.loadSinceSeq());
+    }
+
+    @Test
     void cursor_FailureInFirstBatch_DoesNotFetchTheNextBatch() throws Exception {
         syncService = new CHTSyncService(chtApiClient, ingestionFlowService, 2, true, true, seqFile());
         syncService.saveSinceSeq("5-old");
