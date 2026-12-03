@@ -12,6 +12,7 @@ import com.smartbridge.mediators.cht.CHTSyncService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,14 +42,13 @@ class CHTSyncServiceIntegrationTest {
     private CHTSyncService syncService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @TempDir Path tempDir;
+
     @BeforeEach
     void setUp() throws IOException {
-        Path seqFile = Paths.get("data/cht-since-seq.txt");
-        if (Files.exists(seqFile)) {
-            Files.delete(seqFile);
-        }
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 100, true, true);
+            chtApiClient, ingestionFlowService, 100, true, true,
+            tempDir.resolve("cht-since-seq.txt").toString());
     }
 
     // ==================== Real Document Routing ====================

@@ -25,7 +25,10 @@ import java.util.Set;
  * Syncs CHT data to FHIR using CouchDB _changes feed for incremental sync
  * or REST API pagination as fallback.
  *
- * Persists the opaque since_seq token to data/cht-since-seq.txt between runs.
+ * Persists the opaque since_seq token between runs in the file named by
+ * {@code smartbridge.cht.sync.since-seq-file} (default {@code data/cht-since-seq.txt}).
+ * The token is saved only after every document of a batch was processed; if one fails, the
+ * old token stays and the next run starts from it again (writes are idempotent upserts).
  * Routes documents by type: "person" contacts, "clinic"/"health_center"/"district_hospital" places,
  * and "data_record" reports. Also supports legacy "contact" + "contact_type" pattern.
  */
@@ -33,8 +36,7 @@ import java.util.Set;
 public class CHTSyncService {
 
     private static final Logger logger = LoggerFactory.getLogger(CHTSyncService.class);
-    private static final String DATA_DIR = "data";
-    private static final String SINCE_SEQ_FILE = DATA_DIR + "/cht-since-seq.txt";
+    public static final String DEFAULT_SINCE_SEQ_FILE = "data/cht-since-seq.txt";
 
     // CHT place contact types
     private static final Set<String> PLACE_CONTACT_TYPES = Set.of(
@@ -47,23 +49,26 @@ public class CHTSyncService {
     private final int batchSize;
     private final boolean useChangesFeed;
     private final boolean syncEnabled;
+    private final Path sinceSeqFile;
 
     public CHTSyncService(
             CHTApiClient chtApiClient,
             CHTIngestionFlowService ingestionFlowService,
             @Value("${smartbridge.cht.sync.batch-size:100}") int batchSize,
             @Value("${smartbridge.cht.sync.use-changes-feed:true}") boolean useChangesFeed,
-            @Value("${smartbridge.cht.sync.enabled:true}") boolean syncEnabled) {
+            @Value("${smartbridge.cht.sync.enabled:true}") boolean syncEnabled,
+            @Value("${smartbridge.cht.sync.since-seq-file:" + DEFAULT_SINCE_SEQ_FILE + "}") String sinceSeqFile) {
         this.chtApiClient = chtApiClient;
         this.ingestionFlowService = ingestionFlowService;
         this.batchSize = batchSize;
         this.useChangesFeed = useChangesFeed;
         this.syncEnabled = syncEnabled;
+        this.sinceSeqFile = Paths.get(sinceSeqFile);
         this.objectMapper = new ObjectMapper();
         this.objectMapper.findAndRegisterModules();
         ensureDataDirectory();
-        logger.info("CHTSyncService initialized: enabled={}, useChangesFeed={}, batchSize={}",
-            syncEnabled, useChangesFeed, batchSize);
+        logger.info("CHTSyncService initialized: enabled={}, useChangesFeed={}, batchSize={}, sinceSeqFile={}",
+            syncEnabled, useChangesFeed, batchSize, this.sinceSeqFile);
     }
 
     // ==================== Public Sync Methods ====================
@@ -126,6 +131,10 @@ public class CHTSyncService {
 
                 logger.info("Received {} changes from CHT", response.getResults().size());
 
+                // Households and their heads are fetched at most once per batch.
+                CHTHouseholdPhoneResolver phoneResolver = new CHTHouseholdPhoneResolver(chtApiClient);
+                int batchErrors = 0;
+
                 for (CHTChangesResponse.CHTChangeResult change : response.getResults()) {
                     if (change.isDeleted()) {
                         handleDeletion(change);
@@ -138,15 +147,22 @@ public class CHTSyncService {
                     }
 
                     try {
-                        routeDocument(doc);
+                        routeDocument(doc, phoneResolver);
                         totalSuccess++;
                     } catch (Exception e) {
-                        logger.error("Failed to process CHT document: id={}", change.getId(), e);
+                        logger.error("Failed to process a CHT document in the changes batch", e);
                         totalErrors++;
+                        batchErrors++;
                     }
                 }
 
-                // Persist last_seq after processing each batch
+                // The cursor moves only when the whole batch was processed. After a failure the
+                // old value stays, so the next run reads these changes again (upserts are safe to repeat).
+                if (batchErrors > 0) {
+                    logger.error("CHT changes batch had {} failed document(s); cursor stays at the last saved value",
+                        batchErrors);
+                    return;
+                }
                 if (response.getLastSeq() != null) {
                     saveSinceSeq(response.getLastSeq());
                     currentSeq = response.getLastSeq();
@@ -186,12 +202,14 @@ public class CHTSyncService {
                     break;
                 }
 
+                CHTHouseholdPhoneResolver phoneResolver = new CHTHouseholdPhoneResolver(chtApiClient);
                 for (CHTContact person : persons) {
                     try {
-                        ingestionFlowService.processContactIngestion(person);
+                        person.setHouseholdPhone(phoneResolver.resolve(person).orElse(null));
+                        requireSuccess(ingestionFlowService.processContactIngestion(person));
                         totalSuccess++;
                     } catch (Exception e) {
-                        logger.error("Failed to process CHT person: id={}", person.getId(), e);
+                        logger.error("Failed to process a CHT person from the REST API", e);
                         totalErrors++;
                     }
                 }
@@ -213,34 +231,49 @@ public class CHTSyncService {
 
     // ==================== Document Routing ====================
 
-    private void routeDocument(Map<String, Object> doc) throws Exception {
+    private void routeDocument(Map<String, Object> doc, CHTHouseholdPhoneResolver phoneResolver) throws Exception {
         String type = (String) doc.get("type");
 
         if ("person".equals(type)) {
             // Real CHT documents use type: "person" directly
-            CHTContact contact = objectMapper.convertValue(doc, CHTContact.class);
-            ingestionFlowService.processContactIngestion(contact);
+            processPerson(doc, phoneResolver);
         } else if (PLACE_CONTACT_TYPES.contains(type)) {
             // Real CHT documents use type: "clinic"/"health_center"/"district_hospital" directly
             CHTPlace place = objectMapper.convertValue(doc, CHTPlace.class);
-            ingestionFlowService.processPlaceIngestion(place);
+            requireSuccess(ingestionFlowService.processPlaceIngestion(place));
         } else if ("contact".equals(type)) {
             // Legacy/configurable CHT uses type: "contact" + contact_type
             String contactType = (String) doc.get("contact_type");
             if ("person".equals(contactType)) {
-                CHTContact contact = objectMapper.convertValue(doc, CHTContact.class);
-                ingestionFlowService.processContactIngestion(contact);
+                processPerson(doc, phoneResolver);
             } else if (contactType != null && PLACE_CONTACT_TYPES.contains(contactType)) {
                 CHTPlace place = objectMapper.convertValue(doc, CHTPlace.class);
-                ingestionFlowService.processPlaceIngestion(place);
+                requireSuccess(ingestionFlowService.processPlaceIngestion(place));
             } else {
                 logger.debug("Skipping contact with unknown contact_type: {}", contactType);
             }
         } else if ("data_record".equals(type)) {
             CHTReport report = objectMapper.convertValue(doc, CHTReport.class);
-            ingestionFlowService.processReportIngestion(report);
+            requireSuccess(ingestionFlowService.processReportIngestion(report));
         } else {
             logger.debug("Skipping document with unhandled type: {}", type);
+        }
+    }
+
+    private void processPerson(Map<String, Object> doc, CHTHouseholdPhoneResolver phoneResolver) throws Exception {
+        CHTContact contact = objectMapper.convertValue(doc, CHTContact.class);
+        contact.setHouseholdPhone(phoneResolver.resolve(contact).orElse(null));
+        requireSuccess(ingestionFlowService.processContactIngestion(contact));
+    }
+
+    /**
+     * The ingestion flow reports a failure in its result instead of throwing. Treat that as a
+     * failure here, so the cursor is not moved past a document that was not stored.
+     */
+    private static void requireSuccess(IngestionFlowService.IngestionFlowResult result) {
+        if (result == null || !result.isSuccess()) {
+            throw new IllegalStateException("CHT ingestion failed: "
+                + (result == null ? "no result returned" : result.getErrorMessage()));
         }
     }
 
@@ -253,7 +286,7 @@ public class CHTSyncService {
 
     public String loadSinceSeq() {
         try {
-            Path path = Paths.get(SINCE_SEQ_FILE);
+            Path path = sinceSeqFile;
             if (Files.exists(path)) {
                 String content = Files.readString(path).trim();
                 if (!content.isEmpty()) {
@@ -268,7 +301,7 @@ public class CHTSyncService {
 
     void saveSinceSeq(String sinceSeq) {
         try {
-            Path path = Paths.get(SINCE_SEQ_FILE);
+            Path path = sinceSeqFile;
             Files.writeString(path, sinceSeq);
             logger.debug("Saved CHT since_seq: {}", sinceSeq);
         } catch (IOException e) {
@@ -278,8 +311,8 @@ public class CHTSyncService {
 
     private void ensureDataDirectory() {
         try {
-            Path dir = Paths.get(DATA_DIR);
-            if (!Files.exists(dir)) {
+            Path dir = sinceSeqFile.toAbsolutePath().getParent();
+            if (dir != null && !Files.exists(dir)) {
                 Files.createDirectories(dir);
             }
         } catch (IOException e) {

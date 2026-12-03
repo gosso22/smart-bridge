@@ -10,7 +10,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,12 +36,12 @@ class CHTSyncCheckpointPropertyTest {
     void sinceSeqMatchesLastSeqOfMostRecentBatch(
             @ForAll("seqToken") String lastSeq) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         // Return a batch with 1 document and the given last_seq
         CHTChangesResponse response = createResponse(1, lastSeq, 0);
@@ -63,12 +62,12 @@ class CHTSyncCheckpointPropertyTest {
     void restartResumesFromSavedCheckpoint(
             @ForAll("seqToken") String lastSeq) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         // First sync: process batch, save checkpoint
         CHTChangesResponse batch1 = createResponse(1, lastSeq, 0);
@@ -79,7 +78,7 @@ class CHTSyncCheckpointPropertyTest {
 
         // Simulate restart: create new service instance, verify it starts from saved seq
         CHTSyncService restarted = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         String resumeSeq = restarted.loadSinceSeq();
         assertEquals(lastSeq, resumeSeq,
@@ -92,13 +91,13 @@ class CHTSyncCheckpointPropertyTest {
     void multiBatchCheckpointUpdatesCorrectly(
             @ForAll @IntRange(min = 2, max = 5) int batchCount) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         int batchSize = 2;
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, batchSize, true, true);
+            apiClient, flowService, batchSize, true, true, seqFile);
 
         when(flowService.processContactIngestion(any())).thenReturn(successResult());
 
@@ -130,12 +129,12 @@ class CHTSyncCheckpointPropertyTest {
     void bulkSyncResetsCheckpointToZero(
             @ForAll("seqToken") String previousSeq) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         // Set a checkpoint
         syncService.saveSinceSeq(previousSeq);
@@ -159,12 +158,12 @@ class CHTSyncCheckpointPropertyTest {
     void emptyBatchDoesNotAdvanceCheckpoint(
             @ForAll("seqToken") String initialSeq) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         syncService.saveSinceSeq(initialSeq);
 
@@ -204,13 +203,13 @@ class CHTSyncCheckpointPropertyTest {
         return result;
     }
 
-    private void cleanSeqFile() {
-        try {
-            Path seqFile = Paths.get("data/cht-since-seq.txt");
-            if (Files.exists(seqFile)) {
-                Files.delete(seqFile);
-            }
-        } catch (IOException ignored) {}
+    /** A fresh cursor file in a new temp directory, so no test touches the tracked data/ file. */
+    private String newSeqFile() throws IOException {
+        Path dir = Files.createTempDirectory("cht-seq-test");
+        dir.toFile().deleteOnExit();
+        Path file = dir.resolve("cht-since-seq.txt");
+        file.toFile().deleteOnExit();
+        return file.toString();
     }
 
     @Provide

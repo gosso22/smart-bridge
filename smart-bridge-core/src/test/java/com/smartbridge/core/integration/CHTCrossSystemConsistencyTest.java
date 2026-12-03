@@ -80,8 +80,8 @@ class CHTCrossSystemConsistencyTest {
         // Birth date preserved
         assertNotNull(patient.getBirthDate());
 
-        // Phone preserved
-        assertEquals("0777123456", patient.getTelecom().get(0).getValue());
+        // Phone written as E.164
+        assertEquals("+255777123456", patient.getTelecom().get(0).getValue());
     }
 
     @Test

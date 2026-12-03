@@ -3,6 +3,8 @@ package com.smartbridge.core.flow;
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRClientService;
+import com.smartbridge.core.identity.PatientUpserter;
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.cht.CHTPlace;
 import com.smartbridge.core.model.cht.CHTReport;
@@ -27,6 +29,8 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,6 +42,7 @@ class CHTIngestionFlowServiceTest {
     @Mock private CHTToFHIRPlaceTransformer placeTransformer;
     @Mock private CHTToFHIRReportTransformer reportTransformer;
     @Mock private ResilientFHIRClient resilientFHIRClient;
+    @Mock private PatientUpserter patientUpserter;
     @Mock private FHIRClientService fhirClient;
     @Mock private MessageProducerService messageProducer;
     @Mock private AuditLogger auditLogger;
@@ -49,7 +54,7 @@ class CHTIngestionFlowServiceTest {
         service = new CHTIngestionFlowService(
             contactValidator, reportValidator,
             personTransformer, placeTransformer, reportTransformer,
-            resilientFHIRClient, fhirClient,
+            resilientFHIRClient, patientUpserter, fhirClient,
             messageProducer, auditLogger,
             Executors.newSingleThreadExecutor());
     }
@@ -67,9 +72,8 @@ class CHTIngestionFlowServiceTest {
         FHIRResourceWrapper<Patient> wrapper = FHIRResourceWrapper.forPatient(patient, "CHT", "id-1");
         when(personTransformer.transform(contact)).thenReturn(wrapper);
 
-        MethodOutcome outcome = new MethodOutcome();
-        outcome.setId(new IdType("Patient/fhir-123"));
-        when(resilientFHIRClient.createPatient(any())).thenReturn(outcome);
+        when(patientUpserter.upsert(eq(FHIRIdentifierSystems.CHT_UUID), eq("contact-uuid-1"), any()))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.CREATED));
 
         IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
 
@@ -107,7 +111,7 @@ class CHTIngestionFlowServiceTest {
         IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
 
         assertFalse(result.isSuccess());
-        verify(resilientFHIRClient, never()).createPatient(any());
+        verify(patientUpserter, never()).upsert(any(), any(), any());
         verify(messageProducer).sendToRetryQueue(any());
     }
 
@@ -121,13 +125,72 @@ class CHTIngestionFlowServiceTest {
         Patient patient = new Patient();
         FHIRResourceWrapper<Patient> wrapper = FHIRResourceWrapper.forPatient(patient, "CHT", "id-1");
         when(personTransformer.transform(contact)).thenReturn(wrapper);
-        when(resilientFHIRClient.createPatient(any()))
+        when(patientUpserter.upsert(any(), any(), any()))
             .thenThrow(new RuntimeException("FHIR server down"));
 
         IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
 
         assertFalse(result.isSuccess());
         verify(messageProducer).sendToRetryQueue(any());
+    }
+
+    @Test
+    void processContactIngestion_DuplicatePatients_FailsAndIsNotQueuedForRetry() throws Exception {
+        CHTContact contact = createTestContact();
+        when(contactValidator.validate(contact))
+            .thenReturn(CHTContactValidator.ValidationResult.valid());
+        when(personTransformer.transform(contact)).thenReturn(
+            FHIRResourceWrapper.forPatient(new Patient(), "CHT", "id-1"));
+        when(patientUpserter.upsert(any(), any(), any()))
+            .thenThrow(new com.smartbridge.core.client.DuplicatePatientException(
+                FHIRIdentifierSystems.CHT_UUID, 2));
+
+        IngestionFlowService.IngestionFlowResult result = service.processContactIngestion(contact);
+
+        assertFalse(result.isSuccess());
+        verify(patientUpserter, times(1)).upsert(any(), any(), any());
+        verify(messageProducer, never()).sendToRetryQueue(any());
+    }
+
+    // ==================== Upsert (T3.1) ====================
+
+    @Test
+    void processContactIngestion_SameContactTwice_UpsertsEachTimeAndNeverCreatesDirectly() throws Exception {
+        CHTContact contact = createTestContact(); // no _rev, so the in-memory duplicate skip does not apply
+        when(contactValidator.validate(contact))
+            .thenReturn(CHTContactValidator.ValidationResult.valid());
+        Patient patient = new Patient();
+        when(personTransformer.transform(contact))
+            .thenReturn(FHIRResourceWrapper.forPatient(patient, "CHT", "contact-uuid-1"));
+        when(patientUpserter.upsert(FHIRIdentifierSystems.CHT_UUID, "contact-uuid-1", patient))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.CREATED))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.UNCHANGED));
+
+        IngestionFlowService.IngestionFlowResult first = service.processContactIngestion(contact);
+        IngestionFlowService.IngestionFlowResult second = service.processContactIngestion(contact);
+
+        assertTrue(first.isSuccess());
+        assertTrue(second.isSuccess());
+        assertEquals("fhir-123", first.getFhirResourceId());
+        assertEquals("fhir-123", second.getFhirResourceId());
+        verify(patientUpserter, times(2)).upsert(FHIRIdentifierSystems.CHT_UUID, "contact-uuid-1", patient);
+        verify(resilientFHIRClient, never()).createPatient(any());
+    }
+
+    @Test
+    void processContactIngestion_RecordsTheUpsertOutcomeInTheAuditTrail() throws Exception {
+        CHTContact contact = createTestContact();
+        when(contactValidator.validate(contact))
+            .thenReturn(CHTContactValidator.ValidationResult.valid());
+        when(personTransformer.transform(contact)).thenReturn(
+            FHIRResourceWrapper.forPatient(new Patient(), "CHT", "contact-uuid-1"));
+        when(patientUpserter.upsert(any(), any(), any()))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.UPDATED));
+
+        service.processContactIngestion(contact);
+
+        verify(auditLogger).logTransformation(eq("CHT"), eq("FHIR"), eq("CONTACT_INGESTION"),
+            eq("contact-uuid-1"), eq("fhir-123"), eq(true), contains("UPDATED"));
     }
 
     // ==================== Deduplication Tests ====================
@@ -143,9 +206,8 @@ class CHTIngestionFlowServiceTest {
         Patient patient = new Patient();
         FHIRResourceWrapper<Patient> wrapper = FHIRResourceWrapper.forPatient(patient, "CHT", "id-1");
         when(personTransformer.transform(contact)).thenReturn(wrapper);
-        MethodOutcome outcome = new MethodOutcome();
-        outcome.setId(new IdType("Patient/fhir-123"));
-        when(resilientFHIRClient.createPatient(any())).thenReturn(outcome);
+        when(patientUpserter.upsert(eq(FHIRIdentifierSystems.CHT_UUID), eq("contact-uuid-1"), any()))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.CREATED));
 
         service.processContactIngestion(contact);
 
@@ -289,9 +351,8 @@ class CHTIngestionFlowServiceTest {
         Patient patient = new Patient();
         FHIRResourceWrapper<Patient> wrapper = FHIRResourceWrapper.forPatient(patient, "CHT", "id-1");
         when(personTransformer.transform(contact)).thenReturn(wrapper);
-        MethodOutcome outcome = new MethodOutcome();
-        outcome.setId(new IdType("Patient/fhir-123"));
-        when(resilientFHIRClient.createPatient(any())).thenReturn(outcome);
+        when(patientUpserter.upsert(eq(FHIRIdentifierSystems.CHT_UUID), eq("contact-uuid-1"), any()))
+            .thenReturn(new PatientUpserter.Result("fhir-123", PatientUpserter.Outcome.CREATED));
 
         service.processContactIngestion(contact);
         service.clearDeduplicationCache();

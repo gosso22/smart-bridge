@@ -4,13 +4,16 @@ import ca.uhn.fhir.rest.api.MethodOutcome;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRClientService;
+import com.smartbridge.core.identity.PatientUpserter;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.cht.CHTPlace;
 import com.smartbridge.core.model.cht.CHTReport;
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
 import com.smartbridge.core.queue.MessageProducerService;
 import com.smartbridge.core.queue.QueueMessage;
+import com.smartbridge.core.resilience.NonRetryable;
 import com.smartbridge.core.resilience.ResilientFHIRClient;
 import com.smartbridge.core.transformation.CHTToFHIRPersonTransformer;
 import com.smartbridge.core.transformation.CHTToFHIRPlaceTransformer;
@@ -48,6 +51,7 @@ public class CHTIngestionFlowService {
     private final CHTToFHIRPlaceTransformer placeTransformer;
     private final CHTToFHIRReportTransformer reportTransformer;
     private final ResilientFHIRClient resilientFHIRClient;
+    private final PatientUpserter patientUpserter;
     private final FHIRClientService fhirClient;
     private final MessageProducerService messageProducer;
     private final AuditLogger auditLogger;
@@ -80,6 +84,7 @@ public class CHTIngestionFlowService {
             CHTToFHIRPlaceTransformer placeTransformer,
             CHTToFHIRReportTransformer reportTransformer,
             ResilientFHIRClient resilientFHIRClient,
+            PatientUpserter patientUpserter,
             FHIRClientService fhirClient,
             MessageProducerService messageProducer,
             AuditLogger auditLogger,
@@ -90,6 +95,7 @@ public class CHTIngestionFlowService {
         this.placeTransformer = placeTransformer;
         this.reportTransformer = reportTransformer;
         this.resilientFHIRClient = resilientFHIRClient;
+        this.patientUpserter = patientUpserter;
         this.fhirClient = fhirClient;
         this.messageProducer = messageProducer;
         this.auditLogger = auditLogger;
@@ -125,15 +131,15 @@ public class CHTIngestionFlowService {
         String transactionId = UUID.randomUUID().toString();
         long startTime = System.currentTimeMillis();
 
-        logger.info("Starting CHT contact ingestion: transactionId={}, contactId={}",
-            transactionId, contact != null ? contact.getId() : "null");
+        logger.info("Starting CHT contact ingestion: transactionId={}",
+            transactionId);
 
         IngestionFlowService.IngestionFlowResult result = new IngestionFlowService.IngestionFlowResult(transactionId);
 
         try {
             // Deduplication check
             if (contact != null && isDuplicate(contact.getId(), contact.getRev())) {
-                logger.info("Skipping duplicate contact: id={}, rev={}", contact.getId(), contact.getRev());
+                logger.info("Skipping duplicate contact (same _id and _rev already processed)");
                 result.setSuccess(true);
                 result.setDurationMs(System.currentTimeMillis() - startTime);
                 return result;
@@ -156,10 +162,12 @@ public class CHTIngestionFlowService {
             }
             result.setTransformationCompleted(true);
 
-            // Step 3: Store in FHIR
+            // Step 3: Store in FHIR — find by the CHT uuid, then create, merge or leave unchanged,
+            // so processing the same person again never makes a second Patient.
             Patient patient = wrapper.getResource();
-            MethodOutcome outcome = resilientFHIRClient.createPatient(patient);
-            String resourceId = outcome.getId() != null ? outcome.getId().getIdPart() : null;
+            PatientUpserter.Result upsert = patientUpserter.upsert(
+                FHIRIdentifierSystems.CHT_UUID, contact.getId(), patient);
+            String resourceId = upsert.patientId();
             result.setFhirStorageCompleted(true);
             result.setFhirResourceId(resourceId);
 
@@ -172,7 +180,7 @@ public class CHTIngestionFlowService {
             result.setDurationMs(duration);
 
             auditLogger.logTransformation("CHT", "FHIR", "CONTACT_INGESTION",
-                contact.getId(), resourceId, true, "Contact ingested successfully");
+                contact.getId(), resourceId, true, "Contact ingested successfully: " + upsert.outcome());
 
             if (chtTransformationSuccessCounter != null) {
                 chtTransformationSuccessCounter.increment();
@@ -180,8 +188,8 @@ public class CHTIngestionFlowService {
 
             checkPerformance(duration);
 
-            logger.info("CHT contact ingestion completed: transactionId={}, duration={}ms",
-                transactionId, duration);
+            logger.info("CHT contact ingestion completed: transactionId={}, outcome={}, duration={}ms",
+                transactionId, upsert.outcome(), duration);
             return result;
 
         } catch (Exception e) {
@@ -426,8 +434,13 @@ public class CHTIngestionFlowService {
             chtTransformationErrorCounter.increment();
         }
 
-        // Queue for retry
-        queueForRetry(sourceObject, transactionId, e);
+        // Queue for retry, unless repeating the same call cannot fix it (e.g. duplicate Patients)
+        if (NonRetryable.isMarked(e)) {
+            logger.warn("CHT ingestion not queued for retry because retrying cannot fix it: transactionId={}",
+                transactionId);
+        } else {
+            queueForRetry(sourceObject, transactionId, e);
+        }
 
         return result;
     }

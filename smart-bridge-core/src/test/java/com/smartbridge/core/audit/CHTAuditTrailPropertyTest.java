@@ -133,13 +133,15 @@ class CHTAuditTrailPropertyTest {
     // ==================== Helpers ====================
 
     private CHTIngestionFlowService createFlowServiceWithAudit(RecordingAuditLogger auditLogger) {
+        StubResilientFHIRClient resilientClient = new StubResilientFHIRClient();
         return new CHTIngestionFlowService(
             new CHTContactValidator(),
             new CHTReportValidator(),
             new CHTToFHIRPersonTransformer(),
             new CHTToFHIRPlaceTransformer(),
             new CHTToFHIRReportTransformer(),
-            new StubResilientFHIRClient(),
+            resilientClient,
+            new com.smartbridge.core.identity.PatientUpserter(resilientClient),
             new StubFHIRClientService(),
             new StubMessageProducer(),
             auditLogger,
@@ -318,6 +320,12 @@ class CHTAuditTrailPropertyTest {
             ca.uhn.fhir.rest.api.MethodOutcome outcome = new ca.uhn.fhir.rest.api.MethodOutcome();
             outcome.setId(new org.hl7.fhir.r4.model.IdType("Patient", "stub-1"));
             return outcome;
+        }
+
+        /** The stub FHIR server starts empty, so every upsert takes the create path. */
+        @Override
+        public java.util.List<Patient> searchPatientsByIdentifier(String system, String value) {
+            return java.util.List.of();
         }
     }
 

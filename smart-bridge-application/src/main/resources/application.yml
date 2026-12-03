@@ -91,6 +91,7 @@ smartbridge:
       initial-delay-ms: ${CHT_SYNC_INITIAL_DELAY_MS:30000}
       batch-size: ${CHT_SYNC_BATCH_SIZE:100}
       use-changes-feed: ${CHT_USE_CHANGES_FEED:true}
+      since-seq-file: ${CHT_SYNC_SINCE_SEQ_FILE:data/cht-since-seq.txt}
     webhook:
       enabled: ${CHT_WEBHOOK_ENABLED:true}
 
