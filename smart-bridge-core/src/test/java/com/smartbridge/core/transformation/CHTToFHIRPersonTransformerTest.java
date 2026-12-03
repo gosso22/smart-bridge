@@ -2,6 +2,7 @@ package com.smartbridge.core.transformation;
 
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.cht.CHTContact;
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
 import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Enumerations.AdministrativeGender;
@@ -247,6 +248,146 @@ class CHTToFHIRPersonTransformerTest {
         contact.setName("");
 
         assertThrows(TransformationException.class, () -> transformer.transform(contact));
+    }
+
+    // ==================== Health card (T3.4) ====================
+
+    private static String healthCard(Patient patient) {
+        return patient.getIdentifier().stream()
+            .filter(i -> FHIRIdentifierSystems.HEALTH_CARD.equals(i.getSystem()))
+            .map(i -> i.getValue()).findFirst().orElse(null);
+    }
+
+    @Test
+    void testTransform_HealthCard_Present() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setKadiYaMatibabuId("100000000001");
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertEquals("100000000001", healthCard(patient));
+        assertEquals(3, patient.getIdentifier().size());
+    }
+
+    @Test
+    void testTransform_HealthCard_EmptyString_NoIdentifierAndNoError() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setKadiYaMatibabuId("");
+        contact.setKadiYaMatibabuIdTextField("");
+        contact.setDisplayHealthCardId("   ");
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertNull(healthCard(patient));
+        assertEquals(2, patient.getIdentifier().size());
+    }
+
+    @Test
+    void testTransform_HealthCard_Absent_NoIdentifierAndNoError() throws TransformationException {
+        Patient patient = transformer.transform(createValidContact()).getResource();
+
+        assertNull(healthCard(patient));
+    }
+
+    @Test
+    void testTransform_HealthCard_FirstNonBlankFieldWinsAndIsTrimmed() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setKadiYaMatibabuId("");
+        contact.setKadiYaMatibabuIdReadOnly("  100000000002 ");
+        contact.setKadiYaMatibabuIdTextField("100000000003");
+        contact.setDisplayHealthCardId("100000000004");
+
+        assertEquals("100000000002", healthCard(transformer.transform(contact).getResource()));
+    }
+
+    @Test
+    void testTransform_HealthCard_FallsBackToTextFieldThenDisplayField() throws TransformationException {
+        CHTContact textOnly = createValidContact();
+        textOnly.setKadiYaMatibabuIdTextField("100000000003");
+        textOnly.setDisplayHealthCardId("100000000004");
+        assertEquals("100000000003", healthCard(transformer.transform(textOnly).getResource()));
+
+        CHTContact displayOnly = createValidContact();
+        displayOnly.setDisplayHealthCardId("100000000004");
+        assertEquals("100000000004", healthCard(transformer.transform(displayOnly).getResource()));
+    }
+
+    @Test
+    void testTransform_HealthCard_ReadFromCouchDocumentJson() throws Exception {
+        String json = "{\"_id\":\"p-1\",\"type\":\"person\",\"name\":\"DemoFirst Person\","
+            + "\"kadi_ya_matibabu_id\":\"100000000001\",\"display_health_card_id\":\"100000000001\"}";
+        CHTContact contact = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, CHTContact.class);
+
+        assertEquals("100000000001", healthCard(transformer.transform(contact).getResource()));
+    }
+
+    @Test
+    void testTransform_PersonWithoutSexOrBirthDate_DoesNotFail() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setSex(null);
+        contact.setDateOfBirth(null);
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertEquals(AdministrativeGender.UNKNOWN, patient.getGender());
+        assertNull(patient.getBirthDate());
+    }
+
+    // ==================== Phone in E.164 (T3.5) ====================
+
+    @Test
+    void testTransform_Phone_LocalNumberIsWrittenAsE164() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setPhone("0777000001");
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertEquals(1, patient.getTelecom().size());
+        assertEquals("+255777000001", patient.getTelecom().get(0).getValue());
+    }
+
+    @Test
+    void testTransform_Phone_FromHouseholdWhenPersonHasNone() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setPhone(null);
+        contact.setHouseholdPhone("+255777000001");
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertEquals(1, patient.getTelecom().size());
+        assertEquals("+255777000001", patient.getTelecom().get(0).getValue());
+    }
+
+    @Test
+    void testTransform_Phone_OwnPhoneWinsOverHousehold() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setPhone("0777000002");
+        contact.setHouseholdPhone("+255777000001");
+
+        Patient patient = transformer.transform(contact).getResource();
+
+        assertEquals("+255777000002", patient.getTelecom().get(0).getValue());
+    }
+
+    @Test
+    void testTransform_Phone_UnusableNumberGivesNoTelecomAndNoError() throws TransformationException {
+        CHTContact contact = createValidContact();
+        contact.setPhone("not-a-phone");
+        contact.setHouseholdPhone(null);
+
+        assertTrue(transformer.transform(contact).getResource().getTelecom().isEmpty());
+    }
+
+    @Test
+    void testContact_HouseholdPhoneIsNotPartOfTheCouchDocumentJson() throws Exception {
+        CHTContact contact = createValidContact();
+        contact.setHouseholdPhone("+255777000001");
+
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(contact);
+
+        assertFalse(json.contains("householdPhone"));
+        assertFalse(json.contains("+255777000001"));
+        assertFalse(json.contains("kadi_ya_matibabu"), "unset health card fields are not written");
     }
 
     // Helper

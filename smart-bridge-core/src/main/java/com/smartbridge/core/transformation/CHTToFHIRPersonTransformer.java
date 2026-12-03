@@ -1,5 +1,6 @@
 package com.smartbridge.core.transformation;
 
+import com.smartbridge.core.identity.PhoneNumbers;
 import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.cht.CHTContact;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Optional;
 
 /**
  * Transforms CHT Contact (person) documents into FHIR R4 Patient resources.
@@ -42,7 +44,7 @@ public class CHTToFHIRPersonTransformer {
                 SOURCE_SYSTEM, "FHIR", "NULL_INPUT");
         }
 
-        logger.info("Starting CHT to FHIR Person transformation for contact: {}", contact.getId());
+        logger.info("Starting CHT to FHIR Person transformation");
 
         validateRequiredFields(contact);
 
@@ -64,7 +66,7 @@ public class CHTToFHIRPersonTransformer {
                 patient, SOURCE_SYSTEM, contact.getId()
             );
 
-            logger.info("Successfully transformed CHT Contact to FHIR Patient: {}", contact.getId());
+            logger.info("Successfully transformed CHT Contact to FHIR Patient");
             return wrapper;
 
         } catch (Exception e) {
@@ -87,12 +89,13 @@ public class CHTToFHIRPersonTransformer {
 
     private void mapIdentifiers(CHTContact contact, FHIRResourceBuilder.PatientBuilder builder) {
         builder.withIdentifier(CHT_UUID_SYSTEM, contact.getId());
-        logger.debug("Mapped CHT UUID: {}", contact.getId());
 
         if (contact.getPatientId() != null && !contact.getPatientId().isEmpty()) {
             builder.withIdentifier(CHT_PATIENT_ID_SYSTEM, contact.getPatientId());
-            logger.debug("Mapped CHT patient_id: {}", contact.getPatientId());
         }
+
+        healthCardNumber(contact).ifPresent(number ->
+            builder.withIdentifier(FHIRIdentifierSystems.HEALTH_CARD, number));
     }
 
     /**
@@ -136,20 +139,43 @@ public class CHTToFHIRPersonTransformer {
                 builder.withBirthDate(birthDate);
                 logger.debug("Mapped birth date: {}", birthDate);
             } catch (DateTimeParseException e) {
-                logger.warn("Could not parse CHT date_of_birth: {}", contact.getDateOfBirth(), e);
+                logger.warn("Could not parse CHT date_of_birth; leaving birthDate empty");
             }
         }
     }
 
+    /**
+     * The person's own phone wins; otherwise the household head's phone that the sync layer
+     * resolved. Either one is written as E.164. A phone that cannot be normalised gives no
+     * telecom and no error.
+     */
     private void mapPhone(CHTContact contact, Patient patient) {
-        if (contact.getPhone() != null && !contact.getPhone().isEmpty()) {
+        Optional<String> phone = PhoneNumbers.toE164(contact.getPhone())
+            .or(() -> PhoneNumbers.toE164(contact.getHouseholdPhone()));
+        if (phone.isPresent()) {
             ContactPoint telecom = new ContactPoint();
             telecom.setSystem(ContactPoint.ContactPointSystem.PHONE);
-            telecom.setValue(contact.getPhone());
+            telecom.setValue(phone.get());
             telecom.setUse(ContactPoint.ContactPointUse.MOBILE);
             patient.addTelecom(telecom);
-            logger.debug("Mapped phone: {}", contact.getPhone());
+            logger.debug("Mapped a phone number to telecom");
         }
+    }
+
+    /**
+     * First non-blank of the four health card fields, trimmed; empty when none has a value.
+     */
+    static Optional<String> healthCardNumber(CHTContact contact) {
+        for (String candidate : new String[] {
+                contact.getKadiYaMatibabuId(),
+                contact.getKadiYaMatibabuIdReadOnly(),
+                contact.getKadiYaMatibabuIdTextField(),
+                contact.getDisplayHealthCardId()}) {
+            if (candidate != null && !candidate.isBlank()) {
+                return Optional.of(candidate.trim());
+            }
+        }
+        return Optional.empty();
     }
 
     private void mapParent(CHTContact contact, Patient patient) {

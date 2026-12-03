@@ -4,19 +4,23 @@ import com.smartbridge.core.flow.CHTIngestionFlowService;
 import com.smartbridge.core.flow.IngestionFlowService;
 import com.smartbridge.core.model.cht.CHTChangesResponse;
 import com.smartbridge.core.model.cht.CHTContact;
+import com.smartbridge.core.transformation.CHTToFHIRPersonTransformer;
+import org.hl7.fhir.r4.model.Patient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,18 +32,19 @@ class CHTSyncServiceTest {
     @Mock private CHTApiClient chtApiClient;
     @Mock private CHTIngestionFlowService ingestionFlowService;
 
+    @TempDir Path tempDir;
+
     private CHTSyncService syncService;
+
+    private String seqFile() {
+        return tempDir.resolve("cht-since-seq.txt").toString();
+    }
 
     @BeforeEach
     void setUp() throws IOException {
-        // Reset since_seq file to ensure test isolation
-        Path seqFile = Paths.get("data/cht-since-seq.txt");
-        if (Files.exists(seqFile)) {
-            Files.delete(seqFile);
-        }
-        // Sync enabled, changes feed mode, batch size 10
+        // Sync enabled, changes feed mode, batch size 10; the cursor file lives in a temp dir
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 10, true, true);
+            chtApiClient, ingestionFlowService, 10, true, true, seqFile());
     }
 
     // ==================== Incremental Sync Tests ====================
@@ -69,7 +74,7 @@ class CHTSyncServiceTest {
     @Test
     void incrementalSync_SkipsWhenDisabled() {
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 10, true, false);
+            chtApiClient, ingestionFlowService, 10, true, false, seqFile());
 
         syncService.incrementalSync();
 
@@ -286,7 +291,7 @@ class CHTSyncServiceTest {
     @Test
     void incrementalSync_FallsBackToRestApi() throws Exception {
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 10, false, true);
+            chtApiClient, ingestionFlowService, 10, false, true, seqFile());
 
         List<CHTContact> persons = List.of(createTestContact("p1"), createTestContact("p2"));
         when(chtApiClient.listPersons(10, 0)).thenReturn(persons);
@@ -302,7 +307,7 @@ class CHTSyncServiceTest {
     @Test
     void restApiSync_StopsOnNullResult() throws Exception {
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 10, false, true);
+            chtApiClient, ingestionFlowService, 10, false, true, seqFile());
 
         when(chtApiClient.listPersons(10, 0)).thenReturn(null);
 
@@ -314,7 +319,7 @@ class CHTSyncServiceTest {
     @Test
     void restApiSync_PaginatesUntilPartialBatch() throws Exception {
         syncService = new CHTSyncService(
-            chtApiClient, ingestionFlowService, 2, false, true);
+            chtApiClient, ingestionFlowService, 2, false, true, seqFile());
 
         List<CHTContact> page1 = List.of(createTestContact("p1"), createTestContact("p2"));
         List<CHTContact> page2 = List.of(createTestContact("p3")); // < batch size → last page
@@ -368,7 +373,205 @@ class CHTSyncServiceTest {
         verify(ingestionFlowService, times(3)).processContactIngestion(any());
     }
 
+    // ==================== Cursor: saved only after the whole batch (T3.6) ====================
+
+    @Test
+    void cursor_SuccessfulBatch_IsSavedInTheConfiguredFile() throws Exception {
+        when(chtApiClient.getChanges(any(), eq(10)))
+            .thenReturn(createChangesResponse(List.of(createPersonChange("c1")), "50-new", 0));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        assertEquals("50-new", syncService.loadSinceSeq());
+        assertEquals("50-new", Files.readString(tempDir.resolve("cht-since-seq.txt")).trim());
+    }
+
+    @Test
+    void cursor_FailureMidBatch_KeepsOldValue() throws Exception {
+        syncService.saveSinceSeq("5-old");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(createChangesResponse(
+            List.of(createPersonChange("ok-1"), createPersonChange("fail-1"), createPersonChange("ok-2")),
+            "50-new", 0));
+        when(ingestionFlowService.processContactIngestion(any()))
+            .thenReturn(createSuccessResult())
+            .thenThrow(new RuntimeException("transient error"))
+            .thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        assertEquals("5-old", syncService.loadSinceSeq(),
+            "A failure in the batch must leave the old cursor in place");
+    }
+
+    @Test
+    void cursor_FailedIngestionResult_KeepsOldValue() throws Exception {
+        // The ingestion flow reports failure in its result instead of throwing.
+        syncService.saveSinceSeq("5-old");
+        IngestionFlowService.IngestionFlowResult failed = new IngestionFlowService.IngestionFlowResult("tx-f");
+        failed.setSuccess(false);
+        failed.setErrorMessage("FHIR server unavailable");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(
+            createChangesResponse(List.of(createPersonChange("c1")), "50-new", 0));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(failed);
+
+        syncService.incrementalSync();
+
+        assertEquals("5-old", syncService.loadSinceSeq());
+    }
+
+    @Test
+    void cursor_FailureInFirstBatch_DoesNotFetchTheNextBatch() throws Exception {
+        syncService = new CHTSyncService(chtApiClient, ingestionFlowService, 2, true, true, seqFile());
+        syncService.saveSinceSeq("5-old");
+        when(chtApiClient.getChanges(eq("5-old"), eq(2))).thenReturn(createChangesResponse(
+            List.of(createPersonChange("c1"), createPersonChange("c2")), "10-mid", 5));
+        when(ingestionFlowService.processContactIngestion(any()))
+            .thenThrow(new RuntimeException("boom"));
+
+        syncService.incrementalSync();
+
+        verify(chtApiClient, times(1)).getChanges(any(), eq(2));
+        assertEquals("5-old", syncService.loadSinceSeq());
+    }
+
+    @Test
+    void cursor_NewServiceInstance_ResumesFromSavedValue() throws Exception {
+        when(chtApiClient.getChanges(eq("0"), eq(10)))
+            .thenReturn(createChangesResponse(List.of(createPersonChange("c1")), "77-saved", 0));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+        syncService.incrementalSync();
+
+        CHTSyncService restarted = new CHTSyncService(
+            chtApiClient, ingestionFlowService, 10, true, true, seqFile());
+        when(chtApiClient.getChanges(eq("77-saved"), eq(10)))
+            .thenReturn(createChangesResponse(List.of(), "77-saved", 0));
+        restarted.incrementalSync();
+
+        verify(chtApiClient).getChanges("77-saved", 10);
+    }
+
+    @Test
+    void cursor_LoginFailure_KeepsOldValueAndProcessesNothing() throws Exception {
+        syncService.saveSinceSeq("5-old");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenThrow(new com.smartbridge.core.interfaces.MediatorException(
+            "CHT login failed (HTTP 302): check the CHT username and password.", "CHT_CLIENT", "GET_CHANGES", 302));
+
+        syncService.incrementalSync();
+
+        assertEquals("5-old", syncService.loadSinceSeq());
+        verifyNoInteractions(ingestionFlowService);
+    }
+
+    // ==================== Household phone (T3.5) ====================
+
+    @Test
+    void phone_MemberAndHeadInOneBatch_GetTheSameE164Phone_HouseholdFetchedOnce() throws Exception {
+        Map<String, Object> head = personDoc("head-1", "DemoFirst Head", "hh-1");
+        head.put("phone", "0777000001");
+        head.put("is_head_of_household", "yes");
+        Map<String, Object> member1 = personDoc("member-1", "DemoFirst Member", "hh-1");
+        Map<String, Object> member2 = personDoc("member-2", "DemoFirst Other", "hh-1");
+
+        when(chtApiClient.getChanges(any(), eq(10))).thenReturn(createChangesResponse(
+            List.of(docChange(head), docChange(member1), docChange(member2)), "9-seq", 0));
+        when(chtApiClient.getDocument("hh-1")).thenReturn(Optional.of(
+            Map.of("_id", "hh-1", "type", "clinic", "contact", Map.of("_id", "head-1"))));
+        when(chtApiClient.getDocument("head-1")).thenReturn(Optional.of(
+            Map.of("_id", "head-1", "type", "person", "phone", "0777000001")));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        ArgumentCaptor<CHTContact> captor = ArgumentCaptor.forClass(CHTContact.class);
+        verify(ingestionFlowService, times(3)).processContactIngestion(captor.capture());
+        CHTToFHIRPersonTransformer transformer = new CHTToFHIRPersonTransformer();
+        for (CHTContact contact : captor.getAllValues()) {
+            Patient patient = transformer.transform(contact).getResource();
+            assertEquals(1, patient.getTelecom().size(), contact.getName());
+            assertEquals("+255777000001", patient.getTelecom().get(0).getValue(), contact.getName());
+        }
+        verify(chtApiClient, times(1)).getDocument("hh-1");
+        verify(chtApiClient, times(1)).getDocument("head-1");
+    }
+
+    @Test
+    void phone_HouseholdNotFound_NoTelecomAndNoError() throws Exception {
+        when(chtApiClient.getChanges(any(), eq(10))).thenReturn(createChangesResponse(
+            List.of(docChange(personDoc("member-1", "DemoFirst Member", "hh-gone"))), "9-seq", 0));
+        when(chtApiClient.getDocument("hh-gone")).thenReturn(Optional.empty());
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        assertNoTelecomAndCursorAdvanced("9-seq");
+    }
+
+    @Test
+    void phone_HouseholdWithoutHead_NoTelecomAndNoError() throws Exception {
+        when(chtApiClient.getChanges(any(), eq(10))).thenReturn(createChangesResponse(
+            List.of(docChange(personDoc("member-1", "DemoFirst Member", "hh-1"))), "9-seq", 0));
+        when(chtApiClient.getDocument("hh-1")).thenReturn(Optional.of(Map.of("_id", "hh-1", "type", "clinic")));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        assertNoTelecomAndCursorAdvanced("9-seq");
+    }
+
+    @Test
+    void phone_HeadWithoutPhone_NoTelecomAndNoError() throws Exception {
+        when(chtApiClient.getChanges(any(), eq(10))).thenReturn(createChangesResponse(
+            List.of(docChange(personDoc("member-1", "DemoFirst Member", "hh-1"))), "9-seq", 0));
+        when(chtApiClient.getDocument("hh-1")).thenReturn(Optional.of(
+            Map.of("_id", "hh-1", "contact", Map.of("_id", "head-1"))));
+        when(chtApiClient.getDocument("head-1")).thenReturn(Optional.of(Map.of("_id", "head-1")));
+        when(ingestionFlowService.processContactIngestion(any())).thenReturn(createSuccessResult());
+
+        syncService.incrementalSync();
+
+        assertNoTelecomAndCursorAdvanced("9-seq");
+    }
+
+    @Test
+    void phone_FetchFailure_FailsTheBatchAndKeepsTheCursor() throws Exception {
+        syncService.saveSinceSeq("5-old");
+        when(chtApiClient.getChanges(eq("5-old"), eq(10))).thenReturn(createChangesResponse(
+            List.of(docChange(personDoc("member-1", "DemoFirst Member", "hh-1"))), "9-seq", 0));
+        when(chtApiClient.getDocument("hh-1")).thenThrow(new com.smartbridge.core.interfaces.MediatorException(
+            "CHT login failed (HTTP 302)", "CHT_CLIENT", "GET_DOCUMENT", 302));
+
+        syncService.incrementalSync();
+
+        verifyNoInteractions(ingestionFlowService);
+        assertEquals("5-old", syncService.loadSinceSeq());
+    }
+
+    private void assertNoTelecomAndCursorAdvanced(String expectedCursor) throws Exception {
+        ArgumentCaptor<CHTContact> captor = ArgumentCaptor.forClass(CHTContact.class);
+        verify(ingestionFlowService).processContactIngestion(captor.capture());
+        Patient patient = new CHTToFHIRPersonTransformer().transform(captor.getValue()).getResource();
+        assertTrue(patient.getTelecom().isEmpty());
+        assertEquals(expectedCursor, syncService.loadSinceSeq());
+    }
+
     // ==================== Helpers ====================
+
+    private Map<String, Object> personDoc(String id, String name, String householdId) {
+        Map<String, Object> doc = new java.util.LinkedHashMap<>();
+        doc.put("_id", id);
+        doc.put("type", "person");
+        doc.put("name", name);
+        doc.put("parent", Map.of("_id", householdId));
+        return doc;
+    }
+
+    private CHTChangesResponse.CHTChangeResult docChange(Map<String, Object> doc) {
+        CHTChangesResponse.CHTChangeResult change = new CHTChangesResponse.CHTChangeResult();
+        change.setId((String) doc.get("_id"));
+        change.setDoc(doc);
+        return change;
+    }
 
     private CHTChangesResponse createChangesResponse(
             List<CHTChangesResponse.CHTChangeResult> results,

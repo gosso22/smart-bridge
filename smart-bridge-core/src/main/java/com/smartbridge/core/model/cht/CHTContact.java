@@ -1,6 +1,8 @@
 package com.smartbridge.core.model.cht;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Map;
@@ -55,9 +57,76 @@ public class CHTContact {
     @JsonProperty("linked_docs")
     private Map<String, String> linkedDocs;
 
+    // Health card number. The Zanzibar config stores it in several fields; see
+    // CHTToFHIRPersonTransformer for which one wins. Absent or empty on most persons.
+    @JsonProperty("kadi_ya_matibabu_id")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String kadiYaMatibabuId;
+
+    @JsonProperty("kadi_ya_matibabu_id_read_only")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String kadiYaMatibabuIdReadOnly;
+
+    @JsonProperty("kadi_ya_matibabu_id_text_field")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String kadiYaMatibabuIdTextField;
+
+    @JsonProperty("display_health_card_id")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String displayHealthCardId;
+
+    /**
+     * Phone of the household head, resolved by the sync layer when this person has no phone
+     * of their own. Not part of the CHT document, so it is never read from or written to JSON.
+     */
+    @JsonIgnore
+    private String householdPhone;
+
     public CHTContact() {}
 
     // Getters and Setters
+
+    public String getKadiYaMatibabuId() {
+        return kadiYaMatibabuId;
+    }
+
+    public void setKadiYaMatibabuId(String kadiYaMatibabuId) {
+        this.kadiYaMatibabuId = kadiYaMatibabuId;
+    }
+
+    public String getKadiYaMatibabuIdReadOnly() {
+        return kadiYaMatibabuIdReadOnly;
+    }
+
+    public void setKadiYaMatibabuIdReadOnly(String kadiYaMatibabuIdReadOnly) {
+        this.kadiYaMatibabuIdReadOnly = kadiYaMatibabuIdReadOnly;
+    }
+
+    public String getKadiYaMatibabuIdTextField() {
+        return kadiYaMatibabuIdTextField;
+    }
+
+    public void setKadiYaMatibabuIdTextField(String kadiYaMatibabuIdTextField) {
+        this.kadiYaMatibabuIdTextField = kadiYaMatibabuIdTextField;
+    }
+
+    public String getDisplayHealthCardId() {
+        return displayHealthCardId;
+    }
+
+    public void setDisplayHealthCardId(String displayHealthCardId) {
+        this.displayHealthCardId = displayHealthCardId;
+    }
+
+    @JsonIgnore
+    public String getHouseholdPhone() {
+        return householdPhone;
+    }
+
+    @JsonIgnore
+    public void setHouseholdPhone(String householdPhone) {
+        this.householdPhone = householdPhone;
+    }
 
     public String getId() {
         return id;

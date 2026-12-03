@@ -5,6 +5,7 @@ import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRClientService;
 import com.smartbridge.core.flow.CHTIngestionFlowService;
 import com.smartbridge.core.flow.IngestionFlowService;
+import com.smartbridge.core.identity.PatientUpserter;
 import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.cht.CHTPlace;
 import com.smartbridge.core.model.cht.CHTReport;
@@ -52,7 +53,7 @@ class CHTIngestionFlowIntegrationTest {
         flowService = new CHTIngestionFlowService(
             contactValidator, reportValidator,
             personTransformer, placeTransformer, reportTransformer,
-            resilientClient, stubFhirClient, messageProducer,
+            resilientClient, new PatientUpserter(resilientClient), stubFhirClient, messageProducer,
             auditLogger, Runnable::run);
     }
 
@@ -95,9 +96,9 @@ class CHTIngestionFlowIntegrationTest {
         // Birth date
         assertNotNull(patient.getBirthDate());
 
-        // Phone
+        // Phone, written as E.164
         assertTrue(patient.getTelecom().stream()
-            .anyMatch(t -> "0777123456".equals(t.getValue())));
+            .anyMatch(t -> "+255777123456".equals(t.getValue())));
 
         // Managing organization from parent
         assertNotNull(patient.getManagingOrganization());
@@ -394,6 +395,12 @@ class CHTIngestionFlowIntegrationTest {
         @Override
         public MethodOutcome createPatient(Patient patient) throws Exception {
             return delegate.createPatient(patient);
+        }
+
+        /** The stub FHIR server starts empty, so every upsert takes the create path. */
+        @Override
+        public java.util.List<Patient> searchPatientsByIdentifier(String system, String value) {
+            return java.util.List.of();
         }
 
         @Override

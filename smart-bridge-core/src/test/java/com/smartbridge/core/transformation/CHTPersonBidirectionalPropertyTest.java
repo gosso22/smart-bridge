@@ -272,11 +272,9 @@ class CHTPersonBidirectionalPropertyTest {
     }
 
     private Arbitrary<String> validPhone() {
-        return Arbitraries.strings()
-            .numeric()
-            .withChars('+', '-')
-            .ofMinLength(7)
-            .ofMaxLength(15);
+        // The CHT to FHIR transformer writes phones as E.164 and drops numbers it cannot
+        // normalise, so only a Tanzanian E.164 number survives the round trip unchanged.
+        return Arbitraries.integers().between(100000000, 999999999).map(n -> "+255" + n);
     }
 
     private Arbitrary<String> validPatientId() {

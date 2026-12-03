@@ -113,12 +113,12 @@ class CHTReverseSyncPropertyTest {
             @ForAll("documentId") String docId,
             @ForAll("documentRev") String rev) throws Exception {
 
-        cleanSeqFile();
+        String seqFile = newSeqFile();
         CHTApiClient apiClient = mock(CHTApiClient.class);
         CHTIngestionFlowService flowService = mock(CHTIngestionFlowService.class);
 
         CHTSyncService syncService = new CHTSyncService(
-            apiClient, flowService, 100, true, true);
+            apiClient, flowService, 100, true, true, seqFile);
 
         IngestionFlowService.IngestionFlowResult success =
             new IngestionFlowService.IngestionFlowResult("tx-1");
@@ -246,12 +246,12 @@ class CHTReverseSyncPropertyTest {
         return response;
     }
 
-    private void cleanSeqFile() {
-        try {
-            Path seqFile = Paths.get("data/cht-since-seq.txt");
-            if (Files.exists(seqFile)) {
-                Files.delete(seqFile);
-            }
-        } catch (IOException ignored) {}
+    /** A fresh cursor file in a new temp directory, so no test touches the tracked data/ file. */
+    private String newSeqFile() throws IOException {
+        Path dir = Files.createTempDirectory("cht-seq-test");
+        dir.toFile().deleteOnExit();
+        Path file = dir.resolve("cht-since-seq.txt");
+        file.toFile().deleteOnExit();
+        return file.toString();
     }
 }
