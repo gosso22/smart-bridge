@@ -79,7 +79,7 @@ public class RetryPolicy {
             } catch (Exception e) {
                 lastException = e;
 
-                if (!retryCondition.test(e)) {
+                if (NonRetryable.isMarked(e) || !retryCondition.test(e)) {
                     logger.warn("Exception not retryable for {}: {}", name, e.getMessage());
                     throw e;
                 }

@@ -1,5 +1,6 @@
 package com.smartbridge.core.transformation;
 
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
 import com.smartbridge.core.model.ucs.UCSClient;
@@ -22,9 +23,9 @@ public class FHIRToUCSTransformer {
 
     private static final Logger logger = LoggerFactory.getLogger(FHIRToUCSTransformer.class);
 
-    private static final String OPENSRP_ID_SYSTEM = "http://moh.go.tz/identifier/opensrp-id";
-    private static final String NATIONAL_ID_SYSTEM = "http://moh.go.tz/identifier/national-id";
-    private static final String BASE_ENTITY_ID_SYSTEM = "http://moh.go.tz/identifier/base-entity-id";
+    private static final String OPENSRP_ID_SYSTEM = FHIRIdentifierSystems.OPENSRP_ID;
+    private static final String NATIONAL_ID_SYSTEM = FHIRIdentifierSystems.NATIONAL_ID;
+    private static final String BASE_ENTITY_ID_SYSTEM = FHIRIdentifierSystems.BASE_ENTITY_ID;
     private static final String TARGET_SYSTEM = "UCS";
 
     private final UCSClientValidator ucsValidator;

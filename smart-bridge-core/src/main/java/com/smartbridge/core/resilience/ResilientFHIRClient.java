@@ -62,6 +62,21 @@ public class ResilientFHIRClient {
     }
 
     /**
+     * Find Patients by exact identifier, with resilience patterns.
+     */
+    public List<Patient> searchPatientsByIdentifier(String system, String value) throws Exception {
+        return executeWithResilience(() -> fhirClient.searchPatientsByIdentifier(system, value), "searchPatientsByIdentifier");
+    }
+
+    /**
+     * Versioned Patient update, with resilience patterns. A version conflict is not retried
+     * (it is {@link NonRetryable}); the caller re-reads and merges instead.
+     */
+    public MethodOutcome updatePatientIfMatch(Patient patient, String expectedVersionId) throws Exception {
+        return executeWithResilience(() -> fhirClient.updatePatientIfMatch(patient, expectedVersionId), "updatePatientIfMatch");
+    }
+
+    /**
      * Create an Observation resource with resilience patterns.
      */
     public MethodOutcome createObservation(Observation observation) throws Exception {

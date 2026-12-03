@@ -1,5 +1,6 @@
 package com.smartbridge.core.transformation;
 
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.cht.CHTReport;
 import com.smartbridge.core.model.fhir.FHIRResourceBuilder;
@@ -22,7 +23,7 @@ public class CHTToFHIRReportTransformer {
 
     private static final Logger logger = LoggerFactory.getLogger(CHTToFHIRReportTransformer.class);
 
-    static final String CHT_REPORT_UUID_SYSTEM = "http://moh.go.tz/identifier/cht-report-uuid";
+    static final String CHT_REPORT_UUID_SYSTEM = FHIRIdentifierSystems.CHT_REPORT_UUID;
     static final String CHT_FORM_TYPE_SYSTEM = "http://moh.go.tz/identifier/cht-form-type";
     static final String CHT_OBSERVATION_SYSTEM = "http://moh.go.tz/identifier/cht-observation";
     private static final String ENCOUNTER_CLASS_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ActCode";

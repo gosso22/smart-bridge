@@ -170,6 +170,61 @@ public class FHIRClientService {
         }
     }
 
+    /**
+     * Find Patients carrying an exact identifier (system + value). Asks for at most 3, which is
+     * enough for the caller to tell "none", "one" and "duplicates" apart.
+     */
+    public List<Patient> searchPatientsByIdentifier(String system, String value) {
+        validateClient();
+        requireNonBlank(system, "system");
+        requireNonBlank(value, "value");
+        try {
+            Bundle bundle = client.search()
+                .forResource(Patient.class)
+                .where(Patient.IDENTIFIER.exactly().systemAndCode(system, value))
+                .count(3)
+                .returnBundle(Bundle.class)
+                .execute();
+            return extractResources(bundle, Patient.class);
+        } catch (Exception e) {
+            logger.error("Error searching Patients by identifier (system {})", system, e);
+            throw new FHIRClientException("Failed to search Patients by identifier", e);
+        }
+    }
+
+    /**
+     * Update a Patient only if the server still holds {@code expectedVersionId}
+     * ({@code If-Match}). A newer version on the server gives
+     * {@link PatientVersionConflictException}, never a silent overwrite.
+     */
+    public MethodOutcome updatePatientIfMatch(Patient patient, String expectedVersionId) {
+        validateClient();
+        if (patient.getIdElement() == null || !patient.getIdElement().hasIdPart()) {
+            throw new IllegalArgumentException("Patient must have an ID for update operation");
+        }
+        requireNonBlank(expectedVersionId, "expectedVersionId");
+        String id = patient.getIdElement().getIdPart();
+        try {
+            return client.update()
+                .resource(patient)
+                .withId(id)
+                .withAdditionalHeader("If-Match", "W/\"" + expectedVersionId + "\"")
+                .execute();
+        } catch (ca.uhn.fhir.rest.server.exceptions.PreconditionFailedException
+                 | ca.uhn.fhir.rest.server.exceptions.ResourceVersionConflictException e) {
+            throw new PatientVersionConflictException(id, e);
+        } catch (Exception e) {
+            logger.error("Error updating Patient {}", id, e);
+            throw new FHIRClientException("Failed to update Patient: " + id, e);
+        }
+    }
+
+    private static void requireNonBlank(String s, String name) {
+        if (s == null || s.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+    }
+
     // ========== Observation Operations ==========
 
     /**

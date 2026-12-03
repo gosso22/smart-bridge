@@ -1,5 +1,6 @@
 package com.smartbridge.core.transformation;
 
+import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.interfaces.TransformationException;
 import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
@@ -20,8 +21,8 @@ public class FHIRToCHTPersonTransformer {
 
     private static final Logger logger = LoggerFactory.getLogger(FHIRToCHTPersonTransformer.class);
 
-    static final String CHT_UUID_SYSTEM = "http://moh.go.tz/identifier/cht-uuid";
-    static final String CHT_PATIENT_ID_SYSTEM = "http://moh.go.tz/identifier/cht-patient-id";
+    static final String CHT_UUID_SYSTEM = FHIRIdentifierSystems.CHT_UUID;
+    static final String CHT_PATIENT_ID_SYSTEM = FHIRIdentifierSystems.CHT_PATIENT_ID;
     private static final String SOURCE_SYSTEM = "FHIR";
     private static final String TARGET_SYSTEM = "CHT";
 
