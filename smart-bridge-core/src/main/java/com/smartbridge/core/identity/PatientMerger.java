@@ -69,6 +69,13 @@ public final class PatientMerger {
                 }
             }
         }
+
+        // meta.source names the writer of the current version. It follows the incoming record
+        // only when this merge changes something; on its own it never makes a new version, so
+        // re-syncing a record last written by the other system stays UNCHANGED (WP2, T2.3).
+        if (adds(existing, merged) && incoming.hasMeta() && incoming.getMeta().hasSource()) {
+            merged.getMeta().setSource(incoming.getMeta().getSource());
+        }
         return merged;
     }
 

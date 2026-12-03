@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.integration;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
+
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
 import com.smartbridge.core.interfaces.MediatorException;
@@ -209,10 +212,8 @@ class CHTReverseSyncFlowIntegrationTest {
             .setSystem("http://moh.go.tz/identifier/cht-uuid")
             .setValue("cht-uuid-456");
 
-        // Tag indicating this came from CHT
-        Meta meta = new Meta();
-        meta.addTag().setCode("CHT");
-        patient.setMeta(meta);
+        // Came from CHT (WP2 origin tag)
+        Provenance.stamp(patient, Origin.CHT);
 
         return patient;
     }
@@ -227,6 +228,8 @@ class CHTReverseSyncFlowIntegrationTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        // Linked to CHT, but this version came from UCS, so it may be sent to CHT (WP2)
+        Provenance.stamp(patient, Origin.UCS);
 
         patient.addName()
             .setFamily("Hassan")

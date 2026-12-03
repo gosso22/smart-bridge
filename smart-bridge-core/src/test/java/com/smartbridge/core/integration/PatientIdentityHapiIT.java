@@ -8,6 +8,8 @@ import com.smartbridge.core.identity.PatientKeys;
 import com.smartbridge.core.identity.PatientUpserter;
 import com.smartbridge.core.model.fhir.FHIRIdentifierSystems;
 import com.smartbridge.core.model.ucs.UCSClient;
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
 import com.smartbridge.core.resilience.CircuitBreaker;
 import com.smartbridge.core.resilience.ResilientFHIRClient;
 import com.smartbridge.core.resilience.RetryPolicy;
@@ -121,7 +123,7 @@ class PatientIdentityHapiIT {
         p.addName().setFamily("DemoFamily").addGiven("Amina");
         p.setGender(Enumerations.AdministrativeGender.FEMALE);
         p.addTelecom().setSystem(ContactPoint.ContactPointSystem.PHONE).setValue("+255777000001");
-        return p;
+        return Provenance.stamp(p, Origin.CHT); // as the CHT transformer does (WP2)
     }
 
     /**
@@ -147,6 +149,8 @@ class PatientIdentityHapiIT {
         assertEquals(PatientUpserter.Outcome.CREATED, r.outcome());
         Patient stored = only(FHIRIdentifierSystems.CHT_UUID, chtUuid);
         assertEquals("it-household-" + run, stored.getManagingOrganization().getIdentifier().getValue());
+        assertEquals(java.util.Set.of(Origin.CHT), Provenance.origins(stored), "stamped by the real CHT transformer");
+        assertEquals(Origin.CHT, Provenance.writtenBy(stored).orElseThrow());
     }
 
     @Test
@@ -187,6 +191,10 @@ class PatientIdentityHapiIT {
         assertEquals("Amina", amina.getNameFirstRep().getGivenAsSingleString(), "CHT keeps the demographics (D2)");
         assertEquals(1, amina.getTelecom().size(), "the same phone in two formats is one phone");
         String versionAfterLink = amina.getMeta().getVersionId();
+        // T2.5: the origin tags survive the server, and the linked Patient carries both systems.
+        assertEquals(java.util.EnumSet.of(Origin.CHT, Origin.UCS), Provenance.origins(amina));
+        assertEquals(Origin.UCS, Provenance.writtenBy(amina).orElseThrow(), "the UCS link wrote this version");
+        System.out.println("MERGED_AMINA   origins " + Provenance.origins(amina) + " | meta.source as stored: " + amina.getMeta().getSource());
         // Shown by docs/specs/verify-wp1.sh (demo data only; the Patient is deleted after the test).
         System.out.println("MERGED_AMINA Patient/" + amina.getIdElement().getIdPart() + " version " + versionAfterLink);
         amina.getIdentifier().forEach(i ->

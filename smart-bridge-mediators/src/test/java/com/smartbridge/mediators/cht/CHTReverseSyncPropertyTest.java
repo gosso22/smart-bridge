@@ -7,6 +7,8 @@ import com.smartbridge.core.flow.IngestionFlowService;
 import com.smartbridge.core.model.cht.CHTChangesResponse;
 import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
 import com.smartbridge.core.transformation.FHIRToCHTPersonTransformer;
 import net.jqwik.api.*;
 import org.hl7.fhir.r4.model.Encounter;
@@ -69,8 +71,30 @@ class CHTReverseSyncPropertyTest {
         verifyNoInteractions(apiClient);
     }
 
+    /** WP2 (D4): a record with no origin tag cannot be proven safe, so it is never sent. */
     @Property(tries = 50)
-    void nonCHTTaggedPatientsAreNotSkipped(@ForAll("nonChtTagCode") String tagCode) throws Exception {
+    void patientsWithNoOriginAreAlwaysSkipped(@ForAll("foreignTagCode") String tagCode) throws Exception {
+        FHIRToCHTPersonTransformer transformer = mock(FHIRToCHTPersonTransformer.class);
+        CHTApiClient apiClient = mock(CHTApiClient.class);
+        CHTReverseSyncFlowService service = new CHTReverseSyncFlowService(
+            mock(FHIRChangeDetectionService.class), transformer, apiClient, new AuditLogger(),
+            Executors.newSingleThreadExecutor());
+        Patient patient = new Patient();
+        patient.setId("patient-untagged");
+        if (!tagCode.isEmpty()) {
+            patient.getMeta().addTag().setCode(tagCode); // a tag, but not our origin system
+        }
+        patient.addIdentifier().setSystem("http://moh.go.tz/identifier/cht-uuid").setValue("cht-uuid-x");
+
+        CHTReverseSyncFlowService.CHTReverseSyncResult result = service.processReverseSync(patient);
+
+        assertTrue(result.isSkipped(), "no origin: never sent to CHT");
+        verifyNoInteractions(transformer);
+        verifyNoInteractions(apiClient);
+    }
+
+    @Property(tries = 50)
+    void ucsOnlyPatientsAreNotSkipped(@ForAll("foreignTagCode") String tagCode) throws Exception {
         FHIRChangeDetectionService changeDetection = mock(FHIRChangeDetectionService.class);
         FHIRToCHTPersonTransformer transformer = mock(FHIRToCHTPersonTransformer.class);
         CHTApiClient apiClient = mock(CHTApiClient.class);
@@ -85,9 +109,10 @@ class CHTReverseSyncPropertyTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         if (tagCode != null && !tagCode.isEmpty()) {
-            meta.addTag().setCode(tagCode);
+            meta.addTag().setCode(tagCode); // unrelated tag: must not change the decision
         }
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.UCS); // came only from UCS: may go to CHT
         patient.addIdentifier()
             .setSystem("http://moh.go.tz/identifier/cht-uuid")
             .setValue("cht-uuid-test");
@@ -103,7 +128,7 @@ class CHTReverseSyncPropertyTest {
 
         // Should NOT be skipped as circular — it should proceed to transformation
         assertFalse(result.isSkipped() && "CIRCULAR_UPDATE_SKIP".equals(result.getConflictResolution()),
-            "Non-CHT tagged patient should not be skipped as circular update");
+            "A UCS-only patient should not be skipped as a circular update");
     }
 
     // ==================== Property 7: Webhook Deduplication ====================
@@ -168,13 +193,14 @@ class CHTReverseSyncPropertyTest {
 
     @Provide
     Arbitrary<String> chtTagCode() {
-        // Always "CHT" — the exact code checked by the circular update detector
-        return Arbitraries.just("CHT");
+        // Origins that include CHT: CHT alone, or a linked record (CHT + UCS)
+        return Arbitraries.of("cht", "cht+ucs");
     }
 
     @Provide
-    Arbitrary<String> nonChtTagCode() {
-        return Arbitraries.of("UCS", "FHIR", "OpenSRP", "external", "");
+    Arbitrary<String> foreignTagCode() {
+        // Tags without the bridge origin system; "CHT"/"UCS" here are just codes, not origins
+        return Arbitraries.of("CHT", "UCS", "FHIR", "OpenSRP", "external", "");
     }
 
     @Provide
@@ -210,8 +236,10 @@ class CHTReverseSyncPropertyTest {
         patient.setId("patient-tagged");
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
-        meta.addTag().setCode(tagCode);
         patient.setMeta(meta);
+        for (String code : tagCode.split("\\+")) {
+            Origin.fromCode(code).ifPresent(o -> Provenance.stamp(patient, o));
+        }
         return patient;
     }
 

@@ -36,7 +36,13 @@ public class FHIRResourceWrapper<T extends Resource> {
     // Constructors
     public FHIRResourceWrapper() {}
 
+    /**
+     * Every CHT and UCS transformer builds its result through here, so this is where a new record
+     * is stamped with its origin (WP2). A record read back from FHIR ("FHIR") is not stamped.
+     */
     public FHIRResourceWrapper(T resource, String sourceSystem, String originalId) {
+        com.smartbridge.core.provenance.Origin.fromSourceSystem(sourceSystem)
+            .ifPresent(origin -> com.smartbridge.core.provenance.Provenance.stamp(resource, origin));
         this.resource = resource;
         this.sourceSystem = sourceSystem;
         this.originalId = originalId;

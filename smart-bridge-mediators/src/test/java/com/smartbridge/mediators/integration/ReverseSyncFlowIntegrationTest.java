@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.integration;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
+
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
 import com.smartbridge.core.client.FHIRClientService;
@@ -170,37 +173,21 @@ class ReverseSyncFlowIntegrationTest {
         }));
     }
 
+    /** SB-11 / WP2: a UCS-origin Patient is never written back to UCS, even on first sight. */
     @Test
     void testCompleteReverseSyncFlow_ConflictDetection_CircularUpdate() throws Exception {
-        // Arrange - Create FHIR Patient with UCS source tag (circular update)
         Patient patient = createFHIRPatient("patient-004", "opensrp-circular-111");
-        patient.getMeta().addTag()
-            .setSystem("http://smartbridge.com/source")
-            .setCode("UCS");
-        
-        UCSClient transformedClient = createTransformedUCSClient("opensrp-circular-111");
-        when(transformer.transformFHIRToUCS(any()))
-            .thenReturn(transformedClient);
-        
-        // First process to establish baseline
-        when(ucsApiClient.getClient("opensrp-circular-111"))
-            .thenThrow(new MediatorException("Client not found"));
-        when(ucsApiClient.createClient(any(UCSClient.class)))
-            .thenReturn(transformedClient);
-        
-        ReverseSyncFlowService.ReverseSyncFlowResult firstResult = 
+        patient.getMeta().getTag().clear();
+        Provenance.stamp(patient, Origin.UCS);
+
+        ReverseSyncFlowService.ReverseSyncFlowResult result =
             reverseSyncFlowService.processReverseSync(patient);
-        assertTrue(firstResult.isSuccess());
-        
-        // Act - Process same patient again (should detect circular update)
-        patient.getMeta().setLastUpdated(new Date(System.currentTimeMillis() + 1000));
-        ReverseSyncFlowService.ReverseSyncFlowResult result = 
-            reverseSyncFlowService.processReverseSync(patient);
-        
-        // Assert - Should be skipped due to circular update detection
+
         assertTrue(result.isSuccess());
         assertTrue(result.isSkipped(), "Should skip circular update");
         assertTrue(result.isConflictDetected(), "Should detect conflict");
+        verify(ucsApiClient, never()).createClient(any(UCSClient.class));
+        verifyNoInteractions(transformer);
     }
 
     @Test
@@ -380,6 +367,7 @@ class ReverseSyncFlowIntegrationTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.CHT); // came from CHT: may be sent to UCS (WP2)
         
         return patient;
     }
@@ -407,6 +395,7 @@ class ReverseSyncFlowIntegrationTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.CHT); // came from CHT: may be sent to UCS (WP2)
         
         return patient;
     }
@@ -432,6 +421,7 @@ class ReverseSyncFlowIntegrationTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.CHT); // came from CHT: may be sent to UCS (WP2)
         
         return patient;
     }
@@ -458,6 +448,7 @@ class ReverseSyncFlowIntegrationTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.CHT); // came from CHT: may be sent to UCS (WP2)
         
         return patient;
     }

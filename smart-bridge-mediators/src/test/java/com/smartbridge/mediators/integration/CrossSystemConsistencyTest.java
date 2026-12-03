@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.integration;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
+
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRClientService;
@@ -88,6 +91,35 @@ class CrossSystemConsistencyTest {
             syncExecutor);
     }
 
+    /**
+     * SB-11 / WP2 done-when: ingesting a UCS client causes zero writes back to UCS. The Patient
+     * the ingestion wrote carries the UCS origin, so the reverse flow refuses it.
+     */
+    @Test
+    void ingestedUcsClientIsNeverWrittenBackToUcs() throws Exception {
+        UCSClient originalClient = createUCSClient("opensrp-echo-000");
+        assertTrue(ingestionFlowService.processIngestion(originalClient).isSuccess());
+        Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
+        assertTrue(Provenance.origins(createdPatient).contains(Origin.UCS), "ingestion stamps the UCS origin");
+
+        ReverseSyncFlowService.ReverseSyncFlowResult result =
+            reverseSyncFlowService.processReverseSync(createdPatient);
+
+        assertTrue(result.isSkipped());
+        verify(ucsApiClient, never()).createClient(any(UCSClient.class));
+        verify(ucsApiClient, never()).updateClient(any(), any(UCSClient.class));
+    }
+
+    /**
+     * The round-trip tests below check that fields survive UCS -> FHIR -> UCS through the
+     * transformers. Sending a UCS record back to UCS is now refused (WP2), so they present the
+     * same data as if another system (CHT) had written it.
+     */
+    private static void asIfFromAnotherSystem(Patient patient) {
+        patient.getMeta().getTag().removeIf(t -> Provenance.TAG_SYSTEM.equals(t.getSystem()));
+        Provenance.stamp(patient, Origin.CHT);
+    }
+
     @Test
     void testBidirectionalSync_UCSToFHIRToUCS_IdentifierConsistency() throws Exception {
         UCSClient originalClient = createUCSClient("opensrp-consistency-001");
@@ -99,6 +131,7 @@ class CrossSystemConsistencyTest {
 
         // Get the captured FHIR Patient
         Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
+        asIfFromAnotherSystem(createdPatient); // transformer fidelity check; the direct echo is blocked (see below)
         assertNotNull(createdPatient, "Should have captured a Patient");
 
         // Step 2: Reverse sync FHIR back to UCS
@@ -137,6 +170,8 @@ class CrossSystemConsistencyTest {
         assertTrue(ingestionResult.isSuccess(), "Ingestion should succeed: " + ingestionResult.getErrorMessage());
 
         Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
+
+        asIfFromAnotherSystem(createdPatient); // transformer fidelity check; the direct echo is blocked (see below)
 
         when(ucsApiClient.getClient("opensrp-demo-002"))
             .thenThrow(new MediatorException("Client not found"));
@@ -181,6 +216,8 @@ class CrossSystemConsistencyTest {
 
             Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
 
+            asIfFromAnotherSystem(createdPatient); // transformer fidelity check; the direct echo is blocked (see below)
+
             when(ucsApiClient.getClient("opensrp-gender-" + gender))
                 .thenThrow(new MediatorException("Client not found"));
             when(ucsApiClient.createClient(any(UCSClient.class)))
@@ -209,6 +246,8 @@ class CrossSystemConsistencyTest {
         assertTrue(ingestionResult.isSuccess(), "Ingestion should succeed: " + ingestionResult.getErrorMessage());
 
         Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
+
+        asIfFromAnotherSystem(createdPatient); // transformer fidelity check; the direct echo is blocked (see below)
 
         when(ucsApiClient.getClient("opensrp-integrity-005"))
             .thenThrow(new MediatorException("Client not found"));
@@ -242,6 +281,8 @@ class CrossSystemConsistencyTest {
         assertTrue(ingestionResult.isSuccess(), "Ingestion should succeed: " + ingestionResult.getErrorMessage());
 
         Patient createdPatient = CapturingResilientFHIRClient.lastPatient;
+
+        asIfFromAnotherSystem(createdPatient); // transformer fidelity check; the direct echo is blocked (see below)
 
         when(ucsApiClient.getClient("opensrp-perf-006"))
             .thenThrow(new MediatorException("Client not found"));

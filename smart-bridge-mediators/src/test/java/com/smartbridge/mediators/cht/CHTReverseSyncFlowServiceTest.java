@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.cht;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
+
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
 import com.smartbridge.core.interfaces.MediatorException;
@@ -88,8 +91,8 @@ class CHTReverseSyncFlowServiceTest {
     @Test
     void processReverseSync_SkipsCHTOriginatedChange() throws Exception {
         Patient patient = createPatientWithCHTIdentifiers("cht-uuid-3", null);
-        // Tag with CHT source
-        patient.getMeta().addTag().setCode("CHT");
+        // Came from CHT (it may also carry other origins)
+        Provenance.stamp(patient, Origin.CHT);
 
         CHTReverseSyncFlowService.CHTReverseSyncResult result = service.processReverseSync(patient);
 
@@ -101,24 +104,30 @@ class CHTReverseSyncFlowServiceTest {
         verifyNoInteractions(chtApiClient);
     }
 
+    // WP2 (D4): the shared OutboundGuard decides. "Blocked" = isUpdateFromCHT returns true.
+
     @Test
-    void isUpdateFromCHT_ReturnsTrueForCHTTag() {
-        Patient patient = new Patient();
-        patient.getMeta().addTag().setCode("CHT");
-        assertTrue(service.isUpdateFromCHT(patient));
+    void isUpdateFromCHT_BlocksACHTOriginRecord() {
+        assertTrue(service.isUpdateFromCHT(Provenance.stamp(new Patient(), Origin.CHT)));
     }
 
     @Test
-    void isUpdateFromCHT_ReturnsFalseForNoTags() {
-        Patient patient = new Patient();
-        assertFalse(service.isUpdateFromCHT(patient));
+    void isUpdateFromCHT_BlocksALinkedRecordThatIncludesCHT() {
+        Patient linked = Provenance.stamp(Provenance.stamp(new Patient(), Origin.CHT), Origin.UCS);
+        assertTrue(service.isUpdateFromCHT(linked));
     }
 
     @Test
-    void isUpdateFromCHT_ReturnsFalseForOtherTags() {
+    void isUpdateFromCHT_BlocksARecordWithNoOrigin() {
         Patient patient = new Patient();
-        patient.getMeta().addTag().setCode("UCS");
-        assertFalse(service.isUpdateFromCHT(patient));
+        patient.getMeta().addTag().setCode("UCS"); // a code, but not the bridge origin system
+        assertTrue(service.isUpdateFromCHT(patient), "no origin: cannot prove it is not an echo");
+        assertTrue(service.isUpdateFromCHT(new Patient()));
+    }
+
+    @Test
+    void isUpdateFromCHT_AllowsAUCSOnlyRecord() {
+        assertFalse(service.isUpdateFromCHT(Provenance.stamp(new Patient(), Origin.UCS)));
     }
 
     // ==================== Missing CHT Identifiers ====================
@@ -279,8 +288,9 @@ class CHTReverseSyncFlowServiceTest {
 
     // ==================== Helpers ====================
 
+    /** A Patient linked to CHT that came from UCS, so the CHT reverse flow may send it. */
     private Patient createPatientWithCHTIdentifiers(String chtUuid, String chtPatientId) {
-        Patient patient = new Patient();
+        Patient patient = Provenance.stamp(new Patient(), Origin.UCS);
         patient.setId("Patient/" + chtUuid);
         patient.addIdentifier()
             .setSystem("http://moh.go.tz/identifier/cht-uuid")

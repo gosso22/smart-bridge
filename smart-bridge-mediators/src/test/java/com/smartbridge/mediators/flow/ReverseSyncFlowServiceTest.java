@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.flow;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.Provenance;
+
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
 import com.smartbridge.core.client.FHIRClientService;
@@ -179,6 +182,7 @@ class ReverseSyncFlowServiceTest {
         // Arrange
         Observation observation = new Observation();
         observation.setId("obs-123");
+        Provenance.stamp(observation, Origin.CHT); // pass the origin guard; the type check is under test
 
         // Act
         ReverseSyncFlowService.ReverseSyncFlowResult result = 
@@ -197,42 +201,21 @@ class ReverseSyncFlowServiceTest {
         }
     }
 
+    /** SB-11 / WP2: a record that came from UCS is never sent to UCS, not even the first time. */
     @Test
-    void testProcessReverseSync_CircularUpdateDetection() {
-        // Arrange
+    void testProcessReverseSync_CircularUpdateDetection() throws Exception {
         Patient patient = createTestPatient();
-        
-        // Add UCS tag to indicate this came from ingestion flow
-        Coding tag = new Coding();
-        tag.setCode("UCS");
-        patient.getMeta().addTag(tag);
-        
-        // First process to establish baseline
-        UCSClient ucsClient = createTestUCSClient();
-        try {
-            when(transformer.transformFHIRToUCS(any())).thenReturn(ucsClient);
-            when(ucsApiClient.getClient(anyString())).thenAnswer(invocation -> {
-                throw new MediatorException("Not found", "UCS_MEDIATOR", "GET_CLIENT", 404);
-            });
-            when(ucsApiClient.createClient(any())).thenReturn(ucsClient);
-        } catch (Exception e) {
-            fail("Mock setup failed: " + e.getMessage());
-        }
-        
-        reverseSyncFlowService.processReverseSync(patient);
-        
-        // Update patient timestamp to simulate change
-        patient.getMeta().setLastUpdated(new Date(System.currentTimeMillis() + 10000));
+        Provenance.stamp(patient, Origin.UCS);
 
-        // Act - process again with circular update
-        ReverseSyncFlowService.ReverseSyncFlowResult result = 
+        ReverseSyncFlowService.ReverseSyncFlowResult result =
             reverseSyncFlowService.processReverseSync(patient);
 
-        // Assert
         assertTrue(result.isSuccess());
         assertTrue(result.isSkipped());
         assertTrue(result.isConflictDetected());
         assertEquals("SKIP", result.getConflictResolution());
+        verify(ucsApiClient, never()).createClient(any());
+        verify(ucsApiClient, never()).updateClient(any(), any());
     }
 
     @Test
@@ -300,6 +283,7 @@ class ReverseSyncFlowServiceTest {
 
     // Helper methods
 
+    /** A Patient that came from CHT, so the UCS reverse flow may send it (WP2). */
     private Patient createTestPatient() {
         Patient patient = new Patient();
         patient.setId("patient-123");
@@ -308,6 +292,7 @@ class ReverseSyncFlowServiceTest {
         Meta meta = new Meta();
         meta.setLastUpdated(new Date());
         patient.setMeta(meta);
+        Provenance.stamp(patient, Origin.CHT);
         
         // Add identifiers
         Identifier opensrpId = new Identifier();

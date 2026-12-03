@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.flow;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.OutboundGuard;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
@@ -120,6 +123,19 @@ public class ReverseSyncFlowService {
         result.setFhirResourceId(resource.getIdElement().getIdPart());
         
         try {
+            // Step 0: never send a record back to a system that contributed to it (WP2, SB-11).
+            // This runs before anything else, including for a resource seen for the first time.
+            if (!OutboundGuard.mayWrite(resource, Origin.UCS)) {
+                logger.info("Skipping reverse sync to UCS: resourceId={}, reason={}",
+                    resource.getIdElement().getIdPart(), OutboundGuard.reason(resource, Origin.UCS));
+                result.setSuccess(true);
+                result.setSkipped(true);
+                result.setConflictDetected(true);
+                result.setConflictResolution(ConflictResolutionType.SKIP);
+                result.setDurationMs(System.currentTimeMillis() - startTime);
+                return result;
+            }
+
             // Step 1: Check for conflicts
             ConflictCheckResult conflictCheck = checkForConflicts(resource);
             result.setConflictDetected(conflictCheck.hasConflict());
@@ -334,13 +350,7 @@ public class ReverseSyncFlowService {
      * This helps detect circular updates.
      */
     private boolean isUpdateFromUCS(Resource resource) {
-        // Check resource meta for source system tag
-        if (resource.hasMeta() && resource.getMeta().hasTag()) {
-            return resource.getMeta().getTag().stream()
-                .anyMatch(tag -> "UCS".equals(tag.getCode()) || 
-                               "smart-bridge-ingestion".equals(tag.getCode()));
-        }
-        return false;
+        return !OutboundGuard.mayWrite(resource, Origin.UCS);
     }
 
     /**

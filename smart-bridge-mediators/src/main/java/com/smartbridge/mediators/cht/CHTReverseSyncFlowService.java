@@ -1,5 +1,8 @@
 package com.smartbridge.mediators.cht;
 
+import com.smartbridge.core.provenance.Origin;
+import com.smartbridge.core.provenance.OutboundGuard;
+
 import com.smartbridge.core.audit.AuditLogger;
 import com.smartbridge.core.client.FHIRChangeDetectionService;
 import com.smartbridge.core.interfaces.MediatorException;
@@ -30,7 +33,6 @@ import java.util.concurrent.*;
 public class CHTReverseSyncFlowService {
 
     private static final Logger logger = LoggerFactory.getLogger(CHTReverseSyncFlowService.class);
-    private static final String CHT_SOURCE_TAG = "CHT";
     private static final String CHT_UUID_SYSTEM = "http://moh.go.tz/identifier/cht-uuid";
     private static final String CHT_PATIENT_ID_SYSTEM = "http://moh.go.tz/identifier/cht-patient-id";
 
@@ -198,11 +200,8 @@ public class CHTReverseSyncFlowService {
      * Looks for "CHT" in meta.tag codes.
      */
     boolean isUpdateFromCHT(Resource resource) {
-        if (resource.hasMeta() && resource.getMeta().hasTag()) {
-            return resource.getMeta().getTag().stream()
-                .anyMatch(tag -> CHT_SOURCE_TAG.equals(tag.getCode()));
-        }
-        return false;
+        // WP2: the shared guard decides; a record never goes back to a system that contributed to it.
+        return !OutboundGuard.mayWrite(resource, Origin.CHT);
     }
 
     /**
