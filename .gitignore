@@ -58,3 +58,8 @@ kiro-specs
 
 # CHT sync cursor: runtime state, one per deployment
 **/data/cht-since-seq.txt
+
+# Local secrets: never commit (the template stays tracked)
+.env
+.env.local
+!.env.template
