@@ -20,6 +20,13 @@ public final class FHIRIdentifierSystems {
 
     public static final String HEALTH_CARD = "urn:dtree:demo:zanzibar:health-card";
 
+    /** WP6: clinical resources from a UCS event are keyed on the event's formSubmissionId (plus a suffix such as ":bp"). Placeholder until Q4. */
+    public static final String UCS_FORM_SUBMISSION = "urn:dtree:demo:ucs:form-submission-id";
+    /** WP6: a UCS (OpenSRP) location id, used as a logical reference to where the CHW works. Placeholder until Q4. */
+    public static final String UCS_LOCATION = "urn:dtree:demo:ucs:location-id";
+    /** WP6: one Condition per Patient and condition, keyed "<patientId>:dm" or "<patientId>:htn" (spec §6.2). Placeholder until Q4. */
+    public static final String NCD_CONDITION = "urn:dtree:demo:ncd-condition";
+
     private FHIRIdentifierSystems() {
     }
 }
