@@ -156,6 +156,21 @@ public class ResilientFHIRClient {
         }, "deleteSubscription");
     }
 
+    /** Find resources of one type by identifier (no server cache), with resilience patterns. */
+    public <T extends org.hl7.fhir.r4.model.Resource> List<T> searchByIdentifier(Class<T> type, String system, String value) throws Exception {
+        return executeWithResilience(() -> fhirClient.searchByIdentifier(type, system, value), "searchByIdentifier");
+    }
+
+    /** Create any resource with resilience patterns. */
+    public MethodOutcome create(org.hl7.fhir.r4.model.Resource resource) throws Exception {
+        return executeWithResilience(() -> fhirClient.create(resource), "create");
+    }
+
+    /** Versioned update of any resource with resilience patterns; a version conflict is never retried. */
+    public MethodOutcome updateIfMatch(org.hl7.fhir.r4.model.Resource resource, String expectedVersionId) throws Exception {
+        return executeWithResilience(() -> fhirClient.updateIfMatch(resource, expectedVersionId), "updateIfMatch");
+    }
+
     /**
      * Create an Encounter resource with resilience patterns.
      */

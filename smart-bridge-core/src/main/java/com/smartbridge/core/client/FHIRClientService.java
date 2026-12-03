@@ -225,6 +225,69 @@ public class FHIRClientService {
         }
     }
 
+    // ========== Generic operations for the WP6 upsert ==========
+
+    /**
+     * Find resources of one type by identifier, bypassing the server's search cache (see
+     * {@link #searchPatientsByIdentifier}). Returns at most three: enough to tell "none", "one"
+     * and "duplicates" apart.
+     */
+    public <T extends Resource> List<T> searchByIdentifier(Class<T> type, String system, String value) {
+        validateClient();
+        requireNonBlank(system, "system");
+        requireNonBlank(value, "value");
+        try {
+            Bundle bundle = client.search()
+                .forResource(type)
+                .where(new ca.uhn.fhir.rest.gclient.TokenClientParam("identifier").exactly().systemAndCode(system, value))
+                .cacheControl(new ca.uhn.fhir.rest.api.CacheControlDirective().setNoCache(true))
+                .count(3)
+                .returnBundle(Bundle.class)
+                .execute();
+            return extractResources(bundle, type);
+        } catch (Exception e) {
+            logger.error("Error searching {} by identifier (system {})", type.getSimpleName(), system, e);
+            throw new FHIRClientException("Failed to search " + type.getSimpleName() + " by identifier", e);
+        }
+    }
+
+    /** Create any resource. */
+    public MethodOutcome create(Resource resource) {
+        validateClient();
+        try {
+            return client.create().resource(resource).execute();
+        } catch (Exception e) {
+            logger.error("Error creating {}", resource.fhirType(), e);
+            throw new FHIRClientException("Failed to create " + resource.fhirType(), e);
+        }
+    }
+
+    /**
+     * Update any resource only if the server still holds {@code expectedVersionId}
+     * ({@code If-Match}). A newer version gives {@link VersionConflictException}, never a silent overwrite.
+     */
+    public MethodOutcome updateIfMatch(Resource resource, String expectedVersionId) {
+        validateClient();
+        if (resource.getIdElement() == null || !resource.getIdElement().hasIdPart()) {
+            throw new IllegalArgumentException(resource.fhirType() + " must have an ID for update operation");
+        }
+        requireNonBlank(expectedVersionId, "expectedVersionId");
+        String ref = resource.fhirType() + "/" + resource.getIdElement().getIdPart();
+        try {
+            return client.update()
+                .resource(resource)
+                .withId(resource.getIdElement().getIdPart())
+                .withAdditionalHeader("If-Match", "W/\"" + expectedVersionId + "\"")
+                .execute();
+        } catch (ca.uhn.fhir.rest.server.exceptions.PreconditionFailedException
+                 | ca.uhn.fhir.rest.server.exceptions.ResourceVersionConflictException e) {
+            throw new VersionConflictException(ref, e);
+        } catch (Exception e) {
+            logger.error("Error updating {}", ref, e);
+            throw new FHIRClientException("Failed to update " + ref, e);
+        }
+    }
+
     private static void requireNonBlank(String s, String name) {
         if (s == null || s.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");
