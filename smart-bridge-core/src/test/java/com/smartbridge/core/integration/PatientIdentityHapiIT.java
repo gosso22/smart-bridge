@@ -20,6 +20,7 @@ import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Enumerations;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,25 @@ class PatientIdentityHapiIT {
     private PatientUpserter upserter;
     private UCSToFHIRTransformer ucsTransformer;
     private final String run = UUID.randomUUID().toString().substring(0, 8);
+
+    /** Delete every Patient this run created (all their identifiers contain the run id). */
+    @AfterEach
+    void cleanUp() {
+        if (raw == null) {
+            return;
+        }
+        for (String[] id : new String[][]{
+            {FHIRIdentifierSystems.BASE_ENTITY_ID, "it-ucs-" + run},
+            {FHIRIdentifierSystems.BASE_ENTITY_ID, "it-ucs-linked-" + run},
+            {FHIRIdentifierSystems.CHT_UUID, "it-cht-" + run}}) {
+            Bundle b = raw.search().forResource(Patient.class)
+                .where(Patient.IDENTIFIER.exactly().systemAndCode(id[0], id[1]))
+                .cacheControl(new ca.uhn.fhir.rest.api.CacheControlDirective().setNoCache(true))
+                .returnBundle(Bundle.class).execute();
+            b.getEntry().forEach(e -> raw.delete()
+                .resourceById(e.getResource().getIdElement().toUnqualifiedVersionless()).execute());
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -142,6 +162,12 @@ class PatientIdentityHapiIT {
         assertEquals("Amina", amina.getNameFirstRep().getGivenAsSingleString(), "CHT keeps the demographics (D2)");
         assertEquals(1, amina.getTelecom().size(), "the same phone in two formats is one phone");
         String versionAfterLink = amina.getMeta().getVersionId();
+        // Shown by docs/specs/verify-wp1.sh (demo data only; the Patient is deleted after the test).
+        System.out.println("MERGED_AMINA Patient/" + amina.getIdElement().getIdPart() + " version " + versionAfterLink);
+        amina.getIdentifier().forEach(i ->
+            System.out.println("MERGED_AMINA   id    " + i.getSystem().replaceAll(".*[/:]", "") + " = " + i.getValue()));
+        System.out.println("MERGED_AMINA   name  " + amina.getNameFirstRep().getNameAsSingleString());
+        amina.getTelecom().forEach(t -> System.out.println("MERGED_AMINA   phone " + t.getValue()));
 
         // Re-running both legs changes nothing.
         assertEquals(PatientUpserter.Outcome.UNCHANGED,
