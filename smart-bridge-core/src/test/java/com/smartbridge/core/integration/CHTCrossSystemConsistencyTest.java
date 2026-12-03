@@ -93,9 +93,11 @@ class CHTCrossSystemConsistencyTest {
 
         // Parent CHT place → FHIR managingOrganization
         assertNotNull(patient.getManagingOrganization());
-        assertTrue(patient.getManagingOrganization().getReference()
-            .contains(contact.getParent().getId()),
-            "Parent place ID should be in managingOrganization reference");
+        assertEquals(contact.getParent().getId(),
+            patient.getManagingOrganization().getIdentifier().getValue(),
+            "Parent place ID should be in the managingOrganization identifier");
+        assertNull(patient.getManagingOrganization().getReference(),
+            "no literal reference: HAPI rejects a reference to an Organization it does not have");
     }
 
     // ==================== Place → Organization Consistency ====================

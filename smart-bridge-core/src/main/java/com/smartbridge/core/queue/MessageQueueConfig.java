@@ -34,7 +34,9 @@ public class MessageQueueConfig {
     
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+        // Register java.time support: a retry message carrying an Instant could not be sent without it.
+        return new Jackson2JsonMessageConverter(
+            new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
     }
     
     @Bean

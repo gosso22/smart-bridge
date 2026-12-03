@@ -189,6 +189,9 @@ public class FHIRToCHTPersonTransformer {
     private void mapParent(Patient patient, CHTContact contact) {
         if (patient.hasManagingOrganization()) {
             String ref = patient.getManagingOrganization().getReference();
+            if (ref == null && patient.getManagingOrganization().hasIdentifier()) {
+                ref = patient.getManagingOrganization().getIdentifier().getValue(); // logical reference
+            }
             if (ref != null) {
                 // Extract ID from "Organization/xxx"
                 String orgId = ref.startsWith("Organization/") ? ref.substring("Organization/".length()) : ref;

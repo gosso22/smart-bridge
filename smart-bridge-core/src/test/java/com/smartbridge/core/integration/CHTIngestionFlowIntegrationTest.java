@@ -102,8 +102,10 @@ class CHTIngestionFlowIntegrationTest {
 
         // Managing organization from parent
         assertNotNull(patient.getManagingOrganization());
-        assertEquals("Organization/88f6dc1f-b4d8-4238-90de-ca274921be9b",
-            patient.getManagingOrganization().getReference());
+        assertEquals("88f6dc1f-b4d8-4238-90de-ca274921be9b",
+            patient.getManagingOrganization().getIdentifier().getValue());
+        assertEquals("Organization", patient.getManagingOrganization().getType());
+        assertNull(patient.getManagingOrganization().getReference());
     }
 
     @Test

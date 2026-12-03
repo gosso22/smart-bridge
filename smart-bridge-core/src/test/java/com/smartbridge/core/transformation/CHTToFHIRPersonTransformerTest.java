@@ -196,7 +196,8 @@ class CHTToFHIRPersonTransformerTest {
         Patient patient = transformer.transform(contact).getResource();
 
         assertTrue(patient.hasManagingOrganization());
-        assertEquals("Organization/cht-clinic-001", patient.getManagingOrganization().getReference());
+        assertEquals("cht-clinic-001", patient.getManagingOrganization().getIdentifier().getValue());
+        assertNull(patient.getManagingOrganization().getReference(), "logical reference only");
     }
 
     @Test

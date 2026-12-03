@@ -124,6 +124,31 @@ class PatientIdentityHapiIT {
         return p;
     }
 
+    /**
+     * T3.7 found that HAPI rejected every real CHT person (HTTP 400): the person pointed at its
+     * household as "Organization/<uuid>", which is not in FHIR. Only a live server checks this.
+     */
+    @Test
+    void chtPersonWithAHouseholdIsStored() throws Exception {
+        String chtUuid = "it-cht-" + run;
+        com.smartbridge.core.model.cht.CHTContact c = new com.smartbridge.core.model.cht.CHTContact();
+        c.setId(chtUuid);
+        c.setType("person");
+        c.setName("Amina DemoFamily");
+        c.setSex("female");
+        com.smartbridge.core.model.cht.CHTContact.CHTParentRef household =
+            new com.smartbridge.core.model.cht.CHTContact.CHTParentRef();
+        household.setId("it-household-" + run);
+        c.setParent(household);
+        Patient p = new com.smartbridge.core.transformation.CHTToFHIRPersonTransformer().transform(c).getResource();
+
+        PatientUpserter.Result r = upserter.upsert(FHIRIdentifierSystems.CHT_UUID, chtUuid, p);
+
+        assertEquals(PatientUpserter.Outcome.CREATED, r.outcome());
+        Patient stored = only(FHIRIdentifierSystems.CHT_UUID, chtUuid);
+        assertEquals("it-household-" + run, stored.getManagingOrganization().getIdentifier().getValue());
+    }
+
     @Test
     void sameUcsClientTwiceIsOnePatient() throws Exception {
         String beid = "it-ucs-" + run;

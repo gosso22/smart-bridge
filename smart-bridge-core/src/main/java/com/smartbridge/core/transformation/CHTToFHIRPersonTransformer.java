@@ -7,6 +7,7 @@ import com.smartbridge.core.model.cht.CHTContact;
 import com.smartbridge.core.model.fhir.FHIRResourceBuilder;
 import com.smartbridge.core.model.fhir.FHIRResourceWrapper;
 import org.hl7.fhir.r4.model.ContactPoint;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Reference;
 import org.slf4j.Logger;
@@ -181,9 +182,13 @@ public class CHTToFHIRPersonTransformer {
     private void mapParent(CHTContact contact, Patient patient) {
         if (contact.getParent() != null && contact.getParent().getId() != null
                 && !contact.getParent().getId().isEmpty()) {
-            patient.setManagingOrganization(
-                new Reference("Organization/" + contact.getParent().getId())
-            );
+            // A logical reference (by identifier), not "Organization/<id>": the household is not
+            // stored in FHIR, and HAPI rejects a literal reference to a missing resource (HTTP 400).
+            Reference household = new Reference();
+            household.setType("Organization");
+            household.setIdentifier(new Identifier()
+                .setSystem(FHIRIdentifierSystems.CHT_UUID).setValue(contact.getParent().getId()));
+            patient.setManagingOrganization(household);
             logger.debug("Mapped parent._id to managingOrganization: {}", contact.getParent().getId());
         }
     }
