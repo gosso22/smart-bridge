@@ -173,6 +173,11 @@ public class FHIRClientService {
     /**
      * Find Patients carrying an exact identifier (system + value). Asks for at most 3, which is
      * enough for the caller to tell "none", "one" and "duplicates" apart.
+     *
+     * <p>Always bypasses the server's search cache. HAPI reuses the result of an identical
+     * search for about 60 seconds by default, so without this a second upsert of the same
+     * person within a minute sees the cached "no match" and creates a duplicate (found by
+     * PatientIdentityHapiIT against a real HAPI 6.8, 2026-12-03).
      */
     public List<Patient> searchPatientsByIdentifier(String system, String value) {
         validateClient();
@@ -182,6 +187,7 @@ public class FHIRClientService {
             Bundle bundle = client.search()
                 .forResource(Patient.class)
                 .where(Patient.IDENTIFIER.exactly().systemAndCode(system, value))
+                .cacheControl(new ca.uhn.fhir.rest.api.CacheControlDirective().setNoCache(true))
                 .count(3)
                 .returnBundle(Bundle.class)
                 .execute();
