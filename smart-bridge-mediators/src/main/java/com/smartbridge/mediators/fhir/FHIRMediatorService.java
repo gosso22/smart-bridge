@@ -35,11 +35,11 @@ public class FHIRMediatorService extends BaseMediatorService {
     private final String bearerToken;
 
     public FHIRMediatorService(
-            @Value("${fhir.server.url:http://localhost:8080/fhir}") String fhirServerUrl,
-            @Value("${fhir.auth.type:NONE}") String authType,
-            @Value("${fhir.auth.username:}") String username,
-            @Value("${fhir.auth.password:}") String password,
-            @Value("${fhir.auth.token:}") String bearerToken,
+            @Value("${smartbridge.fhir.server-url:http://localhost:8080/fhir}") String fhirServerUrl,
+            @Value("${smartbridge.fhir.auth-type:NONE}") String authType,
+            @Value("${smartbridge.fhir.auth-username:}") String username,
+            @Value("${smartbridge.fhir.auth-password:}") String password,
+            @Value("${smartbridge.fhir.auth-token:}") String bearerToken,
             FHIRClientService fhirClientService,
             FHIRChangeDetectionService changeDetectionService) {
         

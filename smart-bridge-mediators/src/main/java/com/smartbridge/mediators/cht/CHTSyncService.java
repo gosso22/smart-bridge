@@ -168,7 +168,7 @@ public class CHTSyncService {
                 if (batchErrors > 0) {
                     logger.error("CHT changes batch had {} failed document(s); cursor stays at the last saved value",
                         batchErrors);
-                    return;
+                    break; // still log the summary below, so every cycle ends with one line
                 }
                 if (response.getLastSeq() != null) {
                     saveSinceSeq(response.getLastSeq());
